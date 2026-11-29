@@ -55,14 +55,10 @@
   width: 35%;
 }
 
-/* The content belongs to a continuous landscape, with no separate page fill
-   or vertical cropping edge as the camera passes from lettering to projects. */
+/* Both panels share the paper backdrop. Each keeps its content clipped to
+   its own bounds, so the moon and foreground leave with the main page. */
 .tm-site .tm-camera-sequence[data-camera-mode="pan"] :is(.tm-explorer-hero, #project.tm-hanging-gallery) {
   background: none;
-  overflow: visible;
-}
-.tm-camera-sequence[data-camera-mode="pan"] .tm-explorer-foreground-crop {
-  overflow: visible;
 }
 .tm-camera-sequence[data-camera-mode="pan"] .tm-camera-home .tm-explorer-sky {
   display: none;
