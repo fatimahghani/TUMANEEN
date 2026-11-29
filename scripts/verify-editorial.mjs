@@ -259,16 +259,12 @@ async function swipe(session, from, to) {
   await dispatch('touchEnd', []);
 }
 
-// Read layout anchors rather than camera-transformed rectangles. The motion
-// preference can change the gallery height, so resample after each frame.
+// Use native document anchors so captures follow the same vertical path as a visitor.
 async function seekHeroScroll(page, fraction) {
   await page.locator('#project').evaluate(async (project, progress) => {
     const topOf = element => {
       let top = 0;
-      for (let node = element; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
-        top += node.offsetTop;
-      }
+      for (let node = element; node; node = node.offsetParent) top += node.offsetTop;
       return top;
     };
     const destination = () => {
@@ -287,7 +283,7 @@ async function seekHeroScroll(page, fraction) {
         window.scrollTo({top:target, behavior:'instant'});
       } else stable++;
     } while (stable < 3 && performance.now() < deadline);
-    if (stable < 3) throw new Error('Camera capture could not settle at ' + progress + ' of the opening');
+    if (stable < 3) throw new Error('Opening capture could not settle at ' + progress);
   }, fraction);
 }
 
@@ -296,126 +292,55 @@ async function checkOpeningCamera(page, width) {
   const position = () => scene.evaluate(el => {
     const hero = el.querySelector('.tm-explorer-hero');
     const project = el.querySelector('#project');
-    const world = el.querySelector('.tm-camera-world');
-    const space = el.querySelector('.tm-camera-space');
-    const viewport = el.querySelector('.tm-camera-viewport');
-    let projectTop = 0;
-    for (let node = project; node; node = node.offsetParent) {
-      if (node === viewport && el.dataset.cameraMode === 'pan') continue;
-      projectTop += node.offsetTop;
-    }
     const cover = hero.getBoundingClientRect(), work = project.getBoundingClientRect();
     const moon = hero.querySelector('.tm-explorer-moon').getBoundingClientRect();
-    const sky = space.querySelector('.tm-explorer-sky');
-    const foreground = hero.querySelector('.tm-explorer-foreground').getBoundingClientRect();
-    const spaceStyle = getComputedStyle(space), heroStyle = getComputedStyle(hero), projectStyle = getComputedStyle(project);
-    const matrix = node => {
-      const value = getComputedStyle(node).transform;
-      return new DOMMatrixReadOnly(value === 'none' ? undefined : value);
-    };
-    return {hero:cover.toJSON(), project:work.toJSON(),
-      moon:{left:moon.left-cover.left, top:moon.top-cover.top, width:moon.width, height:moon.height, right:moon.right},
-      heroClip:heroStyle.overflowX, foregroundClip:getComputedStyle(hero.querySelector('.tm-explorer-foreground-crop')).overflowX,
-      foregroundRight:foreground.right, skyX:matrix(sky).m41, worldX:matrix(world).m41, worldY:matrix(world).m42,
-      projectTop, viewportOffset:viewport.offsetTop, cardTop:project.querySelector('.tm-hung-paper').getBoundingClientRect().top,
-      viewport:{...viewport.getBoundingClientRect().toJSON(), position:getComputedStyle(viewport).position},
-      galleryX:matrix(project.querySelector('.tm-hung-strip')).m41,
-      surfaces:[heroStyle,projectStyle].map(style => ({color:style.backgroundColor, image:style.backgroundImage})),
-      space:{...space.getBoundingClientRect().toJSON(), display:spaceStyle.display, position:spaceStyle.position,
-        events:spaceStyle.pointerEvents, hidden:space.getAttribute('aria-hidden'), count:el.querySelectorAll('.tm-camera-space').length},
-      sharedWorld:world.contains(hero) && world.contains(project),
+    const panels = [el, el.querySelector('.tm-camera-home'), el.querySelector('.tm-camera-projects')];
+    return {hero:cover.toJSON(), project:work.toJSON(), scrollY,
+      moon:{left:moon.left-cover.left, top:moon.top-cover.top, width:moon.width, height:moon.height},
+      sceneHeight:el.getBoundingClientRect().height,
+      panels:panels.map(node => ({transform:getComputedStyle(node).transform, position:getComputedStyle(node).position})),
+      surfaces:[hero,project].map(node => {
+        const style = getComputedStyle(node);
+        return {color:style.backgroundColor, image:style.backgroundImage};
+      }),
       heroSkyDisplay:getComputedStyle(hero.querySelector('.tm-explorer-sky')).display,
-      overflow:document.documentElement.scrollWidth-innerWidth,
-      homeTransform:getComputedStyle(el.querySelector('.tm-camera-home')).transform,
-      projectTransform:getComputedStyle(el.querySelector('.tm-camera-projects')).transform,
-      worldTransform:getComputedStyle(world).transform};
+      overflow:document.documentElement.scrollWidth-innerWidth};
   });
-  const checkBackdrop = actual => {
-    const {space, viewport} = actual;
-    assert(space.count === 1 && space.display !== 'none' && space.position === 'absolute' && viewport.position === 'sticky' &&
-      space.events === 'none' && space.hidden === 'true', 'The camera should share one passive space backdrop');
-    assert(Math.abs(viewport.top) < 2 && Math.abs(space.left) < 2 && Math.abs(space.top) < 2 &&
-      Math.abs(space.width-width) < 2 && Math.abs(space.height-page.viewportSize().height) < 2,
-      'The shared backdrop should fill the viewport throughout the opening and gallery');
-  };
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="pan"]').waitFor();
   await seekHeroScroll(page, 0);
   const original = await position();
-  assert(Math.abs(original.hero.left) < 2 && Math.abs(original.project.left-width) < 2,
-    'The camera should open on the hero, with the project content farther to its right');
-  const captures = width === 1440 ? [0,.2,.4,.5,.6,.8,1] : [0,.5,1];
-  const samples = [...new Set([...captures,.25,.75])].sort((a,b) => a-b);
-  let previous = original, midpoint;
-  for (const progress of samples) {
+  assert(Math.abs(original.hero.left) < 2 && Math.abs(original.project.left) < 2 &&
+    original.project.top >= original.hero.bottom - 1,
+    'Projects should follow the main page vertically in the same column');
+  assert(Math.abs(original.sceneHeight-original.hero.height-original.project.height) < 3,
+    'The opening should have only the natural combined height of its two sections');
+  let midpoint;
+  for (const progress of [0,.5,1]) {
     await seekHeroScroll(page, progress);
     const actual = await position();
     assert(['left','top','width','height'].every(key => Math.abs(actual.moon[key]-original.moon[key]) < 1),
-      'The moon must keep its position and size within the moving cover: ' + JSON.stringify({original,actual}));
-    checkBackdrop(actual);
-    assert(actual.sharedWorld && actual.homeTransform === 'none' && actual.projectTransform === original.projectTransform &&
-      Math.abs(actual.worldX-actual.hero.left) < 2 && Math.abs(actual.worldY) < .01,
-      'One shared world should move only horizontally past the camera');
-    assert(Math.abs(actual.projectTop-original.projectTop) < 1 && Math.abs(actual.cardTop-original.cardTop) < 2,
-      'The project anchor and card height should stay stable while the viewport pins');
-    assert(actual.surfaces.every(surface => surface.color === 'rgba(0, 0, 0, 0)' && surface.image === 'none') &&
-      actual.heroSkyDisplay === 'none', 'Section panels should be transparent over the shared space');
-    assert(Math.abs(actual.hero.top) < 2 && Math.abs(actual.project.top) < 2,
-      'The scene should keep a level horizon during the camera pan');
-    assert(Math.abs(actual.hero.right-actual.project.left) < 2,
-      'The hero and project content should keep their positions in the shared world');
-    if (width === 375 && progress > 0 && progress < 1) assert(actual.heroClip === 'visible' &&
-      actual.foregroundClip === 'visible' && actual.foregroundRight > actual.hero.right + width*.1,
-      'The phone foreground should extend across the logical section edge');
-    assert(actual.hero.left <= previous.hero.left + 1 && actual.project.left <= previous.project.left + 1,
-      'Scrolling down must carry the cover left and bring Projects in from the right');
-    assert(actual.overflow <= 2, 'The camera must not widen the document');
-    assert(Math.abs(actual.galleryX) < 2, 'The project rail should wait until the camera arrives');
-    if (progress > 0) assert(actual.skyX < 0 && Math.abs(actual.skyX) < Math.abs(actual.worldX) * .75,
-      'The shared distant sky should drift more slowly than the foreground');
-    if (progress === .5) {
-      midpoint = actual;
-      assert(actual.hero.left < -width*.2 && actual.project.left > width*.2 && actual.project.left < width*.8,
-        'The camera should reveal the right side of the scene during the pan');
-    }
+      'The moon must stay in its original cover position during vertical scrolling');
+    assert(actual.panels.every(panel => panel.transform === 'none' && !['sticky','fixed'].includes(panel.position)),
+      'The opening and Projects should stay in normal vertical document flow');
+    assert(Math.abs(actual.hero.left-original.hero.left) < 1 && Math.abs(actual.project.left-original.project.left) < 1 &&
+      Math.abs(actual.hero.top+actual.scrollY-original.hero.top-original.scrollY) < 2 &&
+      Math.abs(actual.project.top+actual.scrollY-original.project.top-original.scrollY) < 2,
+      'Scrolling down should move both sections upward without horizontal movement');
+    assert.deepEqual(actual.surfaces[1], actual.surfaces[0], 'The cover and Projects should share the same paper and grain');
+    assert(actual.heroSkyDisplay !== 'none' && actual.overflow <= 2, 'The hero sky should remain visible without horizontal overflow');
+    if (progress === .5) midpoint = actual;
     if (progress === 1) {
-      assert(actual.moon.right <= 1 && Math.abs(actual.project.left) < 2,
-        'The moon should leave through the left edge as Projects arrives');
+      assert(actual.hero.bottom <= 2 && Math.abs(actual.project.top) < 2,
+        'The main page should leave through the top as Projects arrives');
       await page.waitForFunction(() => document.querySelector('.tm-explorer-moon')?.dataset.animating === 'false');
     }
-    const capture = captures.includes(progress)
-      ? await page.screenshot({path:`editorial-snapshots/camera-${width}-${String(Math.round(progress*100)).padStart(3,'0')}.png`}) : null;
-    if (width === 375 && progress === .5) {
-      const seamDifference = await page.evaluate(async ({encoded, seam}) => {
-        const image = new Image();
-        image.src = 'data:image/png;base64,' + encoded;
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = 7; canvas.height = 1;
-        const ctx = canvas.getContext('2d');
-        // Sample plain sky above the lettering. A compositing gap reveals the
-        // original ivory body here, even when DOM rectangles meet exactly.
-        ctx.drawImage(image, Math.floor(seam)-3, 8, 7, 1, 0, 0, 7, 1);
-        const pixels = ctx.getImageData(0, 0, 7, 1).data;
-        return Math.max(...[3,4].flatMap(x => [0,1,2].map(channel =>
-          Math.abs(pixels[x*4+channel] - (pixels[channel]+pixels[24+channel])/2))));
-      }, {encoded:capture.toString('base64'), seam:actual.hero.right});
-      assert(seamDifference < 10, 'The phone camera pan should have no visible raster seam');
-    }
-    previous = actual;
+    await page.screenshot({path:'editorial-snapshots/camera-' + width + '-' + String(Math.round(progress*100)).padStart(3,'0') + '.png'});
   }
-  await seekProjectGallery(page.locator('#project'), .5);
-  const galleryMiddle = await position();
-  checkBackdrop(galleryMiddle);
-  assert(Math.abs(galleryMiddle.projectTop-original.projectTop) < 1 &&
-    Math.abs(galleryMiddle.cardTop-original.cardTop) < 2 && Math.abs(galleryMiddle.worldY) < .01,
-    'The logical project destination and vertical framing should remain fixed through gallery travel');
   await seekHeroScroll(page, .5);
   const reverse = await position();
-  assert(Math.abs(reverse.hero.left-midpoint.hero.left) < 2 && Math.abs(reverse.project.left-midpoint.project.left) < 2,
-    'Scrolling upward should retrace the camera path');
+  assert(Math.abs(reverse.hero.top-midpoint.hero.top) < 2 && Math.abs(reverse.project.top-midpoint.project.top) < 2,
+    'Scrolling upward should retrace the same vertical document flow');
 
-  // Tab must reveal the real project controls, even while their panel is offscreen.
   await seekHeroScroll(page, 0);
   const next = page.getByRole('link',{name:'Explore selected projects',exact:true});
   await next.focus({preventScroll:true});
@@ -423,22 +348,19 @@ async function checkOpeningCamera(page, width) {
   await page.waitForFunction(() => document.activeElement === document.querySelector('#project .tm-hung-strip'));
   await page.keyboard.press('Tab');
   await checkGalleryFocus(page.locator('#project .tm-hung-paper').first());
-  assert(Math.abs((await position()).project.left) < 2, 'Keyboard entry should complete the camera pan');
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Shift+Tab');
-  await page.waitForFunction(() => document.activeElement === document.querySelector('.tm-explorer-next') &&
-    Math.abs(document.querySelector('.tm-explorer-hero').getBoundingClientRect().left) < 2);
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.tm-explorer-next'));
 
   await seekHeroScroll(page, .5);
+  const beforePreference = await position();
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="native"]').waitFor();
   await seekHeroScroll(page, .5);
   const reduced = await position();
-  assert(reduced.worldTransform === 'none' && reduced.homeTransform === 'none' && reduced.projectTransform === 'none' &&
-    reduced.space.display === 'none' && reduced.heroSkyDisplay !== 'none' &&
-    Math.abs(reduced.hero.left) < 2 && Math.abs(reduced.project.left) < 2 &&
-    reduced.hero.top < -reduced.hero.height*.2 && reduced.project.top > reduced.hero.height*.2,
-    'Reduced motion should restore ordinary vertical sections');
+  assert(Math.abs(reduced.hero.top-beforePreference.hero.top) < 2 &&
+    Math.abs(reduced.project.top-beforePreference.project.top) < 2 &&
+    Math.abs(reduced.project.height-beforePreference.project.height) < 2,
+    'Changing the motion preference should not change the vertical layout');
   assert(['left','top','width','height'].every(key => Math.abs(reduced.moon[key]-original.moon[key]) < 1),
     'Changing the motion preference must keep the moon in its cover position');
 }
@@ -446,42 +368,36 @@ async function checkOpeningCamera(page, width) {
 async function seekProjectGallery(section, fraction) {
   const state = await section.evaluate(async (el, progress) => {
     const track = el.querySelector('.tm-hung-strip');
-    const aperture = el.querySelector('.tm-hung-window');
     const first = el.querySelector('.tm-hung-paper');
-    const sample = () => {
-      let pageTop = 0;
-      for (let node = el; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
-        pageTop += node.offsetTop;
-      }
-      const sectionTop = pageTop - scrollY;
-      const travel = track.scrollWidth - aperture.clientWidth;
-      const offset = Math.min(travel, Math.max(0, travel * progress));
-      const transform = getComputedStyle(track).transform;
-      return {sectionTop, pageY:scrollY, targetY:scrollY + sectionTop + travel * progress,
-        travel, expectedOffset:offset, trackX:new DOMMatrixReadOnly(transform === 'none' ? undefined : transform).m41,
-        transform, first:first.getBoundingClientRect().left,
-        expectedFirst:aperture.getBoundingClientRect().left + first.closest('.tm-hung-study').offsetLeft - offset};
+    const last = el.querySelector('.tm-hung-study:last-child .tm-hung-paper');
+    const topOf = node => {
+      let top = 0;
+      for (; node; node = node.offsetParent) top += node.offsetTop;
+      return top;
     };
-    let reading = sample(), targetY = reading.targetY, stableFrames = 0;
-    window.scrollTo({top:targetY, behavior:'instant'});
+    const sample = () => {
+      const header = document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0;
+      const start = topOf(el), end = topOf(last)-header-24;
+      const travel = Math.max(0, end-start);
+      const targetY = Math.min(document.documentElement.scrollHeight-innerHeight, Math.max(0, start+travel*progress));
+      const bounds = first.getBoundingClientRect();
+      return {pageY:scrollY, targetY, travel, first:bounds.top, left:bounds.left,
+        transform:getComputedStyle(track).transform, trackOverflow:track.scrollWidth-track.clientWidth};
+    };
+    let reading = sample(), stableFrames = 0;
+    window.scrollTo({top:reading.targetY, behavior:'instant'});
     const deadline = performance.now() + 5000;
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
       reading = sample();
-      // Layout shifts can move either the rail or the browser's scroll anchor.
-      if (Math.abs(reading.targetY - targetY) > 1 || Math.abs(reading.pageY - reading.targetY) >= 1.1) {
-        targetY = reading.targetY;
-        window.scrollTo({top:targetY, behavior:'instant'});
-      }
-      const atTarget = Math.abs(reading.pageY - targetY) < 1.1 &&
-        Math.abs(reading.trackX + reading.expectedOffset) < 2 &&
-        Math.abs(reading.first - reading.expectedFirst) < 4;
-      stableFrames = atTarget ? stableFrames + 1 : 0;
+      if (Math.abs(reading.pageY-reading.targetY) >= 1.1) {
+        stableFrames = 0;
+        window.scrollTo({top:reading.targetY, behavior:'instant'});
+      } else stableFrames++;
     } while (stableFrames < 3 && performance.now() < deadline);
     return {...reading, stableFrames};
   }, fraction);
-  assert.equal(state.stableFrames, 3, `Project gallery failed to settle at ${fraction}: ${JSON.stringify(state)}`);
+  assert.equal(state.stableFrames, 3, 'Project showcase failed to settle at ' + fraction + ': ' + JSON.stringify(state));
   return state;
 }
 
@@ -499,11 +415,12 @@ async function checkGalleryFocus(target) {
       const focused = document.activeElement === button;
       const aperture = section.querySelector('.tm-hung-window').getBoundingClientRect();
       const inRail = !track.contains(button) || (x >= aperture.left && x <= aperture.right);
-      stableFrames = focused && inRail && x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight ? stableFrames + 1 : 0;
+      const headerBottom = Math.max(0, document.querySelector('[data-editorial-nav]')?.getBoundingClientRect().bottom ?? 0);
+      stableFrames = focused && inRail && x >= 0 && x <= innerWidth && y >= headerBottom && y <= innerHeight ? stableFrames + 1 : 0;
       result = {intended:label(button), active:label(document.activeElement), rect:rect.toJSON(), aperture:aperture.toJSON(),
         trackScrollLeft:track.scrollLeft, sectionTop:section.getBoundingClientRect().top, scrollY, stableFrames};
     } while (stableFrames < 3 && performance.now() < deadline);
-    return {...result, trace:stableFrames < 3 ? window.galleryFocusTrace?.events : undefined};
+    return result;
   });
   assert.equal(state.stableFrames, 3, `Keyboard focus must reach the visible gallery control: ${JSON.stringify(state)}`);
 }
@@ -567,70 +484,62 @@ async function checkProjectGallery(page, width) {
   const section = page.locator('#project');
   const stage = section.locator('.tm-hung-shell');
   const covers = section.locator('.tm-hung-paper');
-  await page.locator('#project[data-gallery-mode="pinned"]').waitFor();
+  await page.locator('#project[data-gallery-mode="vertical"]').waitFor();
   await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
   await page.getByRole('link',{name:'Explore selected projects',exact:true}).focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => {
-    const project = document.querySelector('#project');
-    let pageTop = 0;
-    for (let node = project; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
-        pageTop += node.offsetTop;
-      }
-    return Math.abs(scrollY-pageTop) < 2 && Math.abs(project.getBoundingClientRect().left) < 2 &&
-      !project.closest('.section-reveal-active') && !document.querySelector('.tm-page-turn-flash');
+    const heading = document.querySelector('#project .tm-hung-heading').getBoundingClientRect();
+    return heading.top >= 0 && heading.bottom < innerHeight &&
+      !document.querySelector('#project.section-reveal-active') && !document.querySelector('.tm-page-turn-flash');
   });
-  const {travel} = await seekProjectGallery(section, 0);
+  await seekProjectGallery(section, 0);
   await checkProjectShowcase(covers, width);
   const hasRules = await section.locator('.tm-hung-heading, .tm-hung-footer').evaluateAll(nodes =>
     nodes.some(el => ['borderTopWidth', 'borderBottomWidth'].some(edge => parseFloat(getComputedStyle(el)[edge]) > 0)));
   assert.equal(hasRules, false, 'The gallery should have no horizontal dividers');
-  assert(travel > 24, 'The gallery must have horizontal travel');
-  const seek = fraction => seekProjectGallery(section, fraction);
+  const layout = () => stage.evaluate(el => {
+    const cards = [...el.querySelectorAll('.tm-hung-paper')].map(node => node.getBoundingClientRect().toJSON());
+    const track = el.querySelector('.tm-hung-strip');
+    const heading = el.querySelector('.tm-hung-heading').getBoundingClientRect();
+    const footer = el.querySelector('.tm-hung-footer').getBoundingClientRect();
+    return {cards, heading:heading.toJSON(), footer:footer.toJSON(), scrollY,
+      stagePosition:getComputedStyle(el).position, transform:getComputedStyle(track).transform,
+      railOverflow:track.scrollWidth-track.clientWidth,
+      overflow:document.documentElement.scrollWidth-innerWidth};
+  });
   let initial;
-  for (const [name, fraction] of [['start',0],['middle',.5],['end',1]]) {
-    const settled = await seek(fraction);
-    const frame = await stage.evaluate(el => {
-      const view = el.querySelector('.tm-hung-window').getBoundingClientRect();
-      const sheets = [...el.querySelectorAll('.tm-hung-paper')];
-      return {top:el.getBoundingClientRect().top, first:sheets[0].getBoundingClientRect().left,
-        firstRight:sheets[0].getBoundingClientRect().right,
-        last:sheets.at(-1).getBoundingClientRect().right, left:view.left, right:view.right,
-        bodyOverflow:document.documentElement.scrollWidth-innerWidth};
-    });
+  for (const [name,fraction] of [['start',0],['middle',.5],['end',1]]) {
+    await seekProjectGallery(section, fraction);
+    const frame = await layout();
     if (!initial) initial = frame;
-    assert(Math.abs(frame.top-initial.top) < 3, 'The gallery stage must stay pinned while the sheets advance');
-    assert(Math.abs((initial.first-frame.first) - settled.travel*fraction) < 4,
-      `The sheets must move horizontally with page scroll: ${JSON.stringify({initialFirst:initial.first, frameFirst:frame.first, ...settled})}`);
-    assert(frame.bodyOverflow <= 2, 'The gallery should never widen the document');
-    if (fraction === 0) {
-      assert(Math.abs(frame.firstRight-frame.right) < 4 && frame.first >= frame.left - 1,
-        'The first case study should start fully visible at the right edge of the gallery');
-    }
-    if (fraction === 1) assert(Math.abs(frame.last-frame.right) < 4, 'Last case study should finish at the gallery edge');
-    await page.screenshot({path:`editorial-snapshots/projects-${width}-${name}.png`, animations:'disabled'});
+    assert(!['sticky','fixed'].includes(frame.stagePosition) && frame.transform === 'none' && frame.railOverflow <= 2,
+      'Projects should use a naturally scrolling vertical stack without a pinned horizontal rail');
+    assert(frame.cards.every((card,index) => Math.abs(card.left-frame.cards[0].left) < 2 &&
+      Math.abs(card.right-frame.cards[0].right) < 2 && (index === 0 || card.top >= frame.cards[index-1].bottom+16)),
+      'All project cards should stack below one another with clear spacing');
+    assert(Math.abs(frame.heading.left-frame.cards[0].left) < 2 && Math.abs(frame.footer.right-frame.cards[0].right) < 2,
+      'The heading, covers and footer should share one column');
+    assert(frame.cards.every((card,index) => Math.abs(card.left-initial.cards[index].left) < 2 &&
+      Math.abs(card.top+frame.scrollY-initial.cards[index].top-initial.scrollY) < 2),
+      'Scrolling should move each card vertically with the document and keep its horizontal position fixed');
+    assert(frame.overflow <= 2, 'The vertical showcase should never widen the page');
+    await page.screenshot({path:'editorial-snapshots/projects-' + width + '-' + name + '.png', animations:'disabled'});
     if (fraction === 0) {
       await section.locator('.tm-hung-study').first().screenshot({
-        path:`editorial-snapshots/project-box-${width}.png`, animations:'disabled',
+        path:'editorial-snapshots/project-box-' + width + '.png', animations:'disabled',
       });
     }
   }
-  if (width === 1440) {
-    for (let frame = 0; frame <= 24; frame++) {
-      await seek(frame / 24);
-      const number = String(frame).padStart(2, '0');
-      await page.screenshot({path:`editorial-snapshots/projects-scroll-${number}.png`, animations:'disabled'});
-    }
-  }
   const posters = page.locator('#posters');
-  await seek(1 + page.viewportSize().height * .6 / travel);
-  assert((await posters.boundingBox()).y < page.viewportSize().height * .6, 'Scrolling past the last project must reveal Posters');
-  const released = await page.locator('.tm-camera-viewport').boundingBox();
-  assert(released.y < -page.viewportSize().height*.4, 'The camera pin should release after the final project');
-  await page.screenshot({path:`editorial-snapshots/projects-${width}-exit.png`, animations:'disabled'});
+  await posters.evaluate(el => {
+    const header = document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0;
+    window.scrollTo({top:el.getBoundingClientRect().top+scrollY-header-24, behavior:'instant'});
+  });
+  assert((await posters.boundingBox()).y < page.viewportSize().height*.5, 'Scrolling past the project stack must reveal Posters');
+  await page.screenshot({path:'editorial-snapshots/projects-' + width + '-exit.png', animations:'disabled'});
 
-  await seek(0);
+  await seekProjectGallery(section, 0);
   const firstCover = section.getByRole('button',{name:'Open LUMERA case study',exact:true});
   const lastCover = section.getByRole('button',{name:'Open Poster Typography case study',exact:true});
   await firstCover.focus();
@@ -640,13 +549,13 @@ async function checkProjectGallery(page, width) {
   await caseStudy.locator('img').first().evaluate(image => image.decode());
   await page.keyboard.press('Escape');
   await caseStudy.waitFor({state:'hidden'});
-  await page.waitForFunction(() => document.activeElement === document.querySelector('#project .tm-hung-paper'));
+  await checkGalleryFocus(firstCover);
+  await page.keyboard.press('ArrowDown');
+  await checkGalleryFocus(covers.nth(1));
+  await page.keyboard.press('ArrowUp');
+  await checkGalleryFocus(firstCover);
   await page.keyboard.press('End');
-  assert(await lastCover.evaluate(el => el === document.activeElement), 'End should focus the last project');
-  await page.waitForFunction(() => {
-    const last = document.querySelector('#project .tm-hung-study:last-child button').getBoundingClientRect();
-    return last.x >= -1 && last.right <= innerWidth + 1;
-  });
+  await checkGalleryFocus(lastCover);
   await page.keyboard.press('Enter');
   const posterStudy = page.locator('.tm-epok-study-overlay');
   await posterStudy.waitFor({state:'visible'});
@@ -658,78 +567,15 @@ async function checkProjectGallery(page, width) {
   await posterStudy.waitFor({state:'hidden'});
   await checkGalleryFocus(lastCover);
 
-  // Capture event order if focus is lost while the camera/rail releases its pin.
-  await lastCover.evaluate(button => {
-    const events = [], started = performance.now();
-    const originalTo = window.scrollTo, originalBy = window.scrollBy;
-    const originalFrame = window.requestAnimationFrame, originalCancel = window.cancelAnimationFrame;
-    const focusFrames = new Set();
-    let frame = 0, previous = '';
-    const stack = () => new Error().stack?.split('\n').slice(2,7);
-    const layout = node => {
-      const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
-      return {x:rect.x,y:rect.y,w:rect.width,h:rect.height,
-        inline:node.style.transform, computed:style.transform, position:style.position,
-        offsetTop:node.offsetTop, offsetParent:node.offsetParent?.className,
-        scrollTop:node.scrollTop, scrollLeft:node.scrollLeft, overflowY:style.overflowY};
-    };
-    const record = (type, args) => {
-      const rect = button.getBoundingClientRect();
-      const scene = document.querySelector('.tm-camera-sequence');
-      const gallery = document.querySelector('#project');
-      const active = document.activeElement;
-      const state = {scrollY, rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},
-        camera:scene.dataset.cameraMode, gallery:gallery.dataset.galleryMode, sceneHeight:scene.offsetHeight,
-        viewport:layout(scene.querySelector('.tm-camera-viewport')), world:layout(scene.querySelector('.tm-camera-world')),
-        projects:layout(scene.querySelector('.tm-camera-projects')), rail:layout(gallery.querySelector('.tm-hung-strip')),
-        aperture:layout(gallery.querySelector('.tm-hung-window')), shell:layout(gallery.querySelector('.tm-hung-shell')),
-        active:active?.getAttribute('aria-label') || active?.tagName,
-        activeIsButton:active === button, connected:button.isConnected,
-        isLast:button === gallery.querySelector('.tm-hung-study:last-child button')};
-      const signature = JSON.stringify(state);
-      if (type !== 'raf' || signature !== previous) {
-        events.push({type,time:Math.round(performance.now()-started),args,...state});
-        if (events.length > 120) events.splice(1,1);
-      }
-      previous = signature;
-    };
-    window.scrollTo = function(...args) { record('scrollTo-before',{args,stack:stack()}); const result=originalTo.apply(window,args); record('scrollTo-after'); return result; };
-    window.scrollBy = function(...args) { record('scrollBy-before',{args,stack:stack()}); const result=originalBy.apply(window,args); record('scrollBy-after'); return result; };
-    window.requestAnimationFrame = function(callback) {
-      const source = String(callback);
-      if (!source.includes('activeElement')) return originalFrame.call(window,callback);
-      const id = originalFrame.call(window,time => {
-        record('focus-raf-run',{id});
-        focusFrames.delete(id);
-        callback.call(window,time);
-        record('focus-raf-after',{id});
-      });
-      focusFrames.add(id);
-      record('focus-raf-scheduled',{id,source:source.slice(0,300),stack:stack()});
-      return id;
-    };
-    window.cancelAnimationFrame = function(id) {
-      if (focusFrames.has(id)) record('focus-raf-cancelled',{id,stack:stack()});
-      return originalCancel.call(window,id);
-    };
-    const onScroll = () => record('scroll');
-    const onFrame = () => { record('raf'); frame=originalFrame.call(window,onFrame); };
-    window.addEventListener('scroll',onScroll,{passive:true});
-    window.galleryFocusTrace = {events,restore:() => {
-      window.scrollTo=originalTo; window.scrollBy=originalBy;
-      window.requestAnimationFrame=originalFrame; window.cancelAnimationFrame=originalCancel;
-      window.removeEventListener('scroll',onScroll); originalCancel.call(window,frame);
-      delete window.galleryFocusTrace;
-    }};
-    record('before-reduced-motion');
-    frame=originalFrame.call(window,onFrame);
-  });
+  const beforePreference = await layout();
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.locator('#project[data-gallery-mode="native"]').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#project .tm-hung-strip')).transform === 'none');
-  assert.notEqual(await stage.evaluate(el => getComputedStyle(el).position), 'sticky', 'Reduced motion should release the gallery');
   await checkGalleryFocus(lastCover);
-  await page.evaluate(() => window.galleryFocusTrace?.restore());
+  const afterPreference = await layout();
+  assert(afterPreference.cards.every((card,index) =>
+    Math.abs(card.top+afterPreference.scrollY-beforePreference.cards[index].top-beforePreference.scrollY) < 2 &&
+    Math.abs(card.height-beforePreference.cards[index].height) < 2),
+    'Reduced motion should keep the same vertical card layout and focused project');
   await page.keyboard.press('Home');
   for (const cover of await covers.all()) {
     await checkGalleryFocus(cover);
@@ -748,11 +594,10 @@ async function checkProjectGallery(page, width) {
   await checkGalleryFocus(indexButton);
 }
 
-// Run real gestures last. Touch momentum can continue moving the page after
-// touchEnd and must not carry over into exact capture positions or keyboard tests.
+// Real wheel and touch gestures should move the document downward, never sideways.
 async function checkProjectScrollInput(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const section = page.locator('#project[data-gallery-mode="pinned"]');
+  const section = page.locator('#project[data-gallery-mode="vertical"]');
   await section.waitFor();
   const {height} = page.viewportSize();
   const gesture = async () => {
@@ -766,25 +611,14 @@ async function checkProjectScrollInput(page, width) {
     }
   };
   const startProbe = () => page.evaluate(() => {
-    const scene = document.querySelector('.tm-camera-sequence');
-    const hero = scene.querySelector('.tm-explorer-hero');
-    const project = scene.querySelector('#project');
-    const world = scene.querySelector('.tm-camera-world');
-    const viewport = scene.querySelector('.tm-camera-viewport');
+    const hero = document.querySelector('.tm-explorer-hero');
+    const project = document.querySelector('#project');
+    const card = project.querySelector('.tm-hung-paper');
     const probe = window.cameraMotionProbe = {samples:[], frame:0};
     const record = () => {
-      let anchor = 0;
-      for (let node = project; node; node = node.offsetParent) {
-        if (node === viewport && scene.dataset.cameraMode === 'pan') continue;
-        anchor += node.offsetTop;
-      }
-      const bounds = scene.getBoundingClientRect();
-      const transform = getComputedStyle(world).transform;
-      probe.samples.push({scrollY, anchor, viewportOffset:viewport.offsetTop,
-        pinned:bounds.top <= 1 && bounds.bottom >= viewport.offsetHeight - 1,
-        heroTop:hero.getBoundingClientRect().top, projectTop:project.getBoundingClientRect().top,
-        cardTop:project.querySelector('.tm-hung-paper').getBoundingClientRect().top,
-        worldY:new DOMMatrixReadOnly(transform === 'none' ? undefined : transform).m42});
+      const cover = hero.getBoundingClientRect(), work = project.getBoundingClientRect(), artwork = card.getBoundingClientRect();
+      probe.samples.push({scrollY, heroTop:cover.top, heroLeft:cover.left,
+        projectTop:work.top, projectLeft:work.left, cardTop:artwork.top, cardLeft:artwork.left});
       probe.frame = requestAnimationFrame(record);
     };
     record();
@@ -794,44 +628,46 @@ async function checkProjectScrollInput(page, width) {
     const deadline = performance.now() + 5000;
     do {
       await new Promise(resolve => requestAnimationFrame(resolve));
-      still = Math.abs(scrollY-previous) < .5 ? still + 1 : 0;
+      still = Math.abs(scrollY-previous) < .5 ? still+1 : 0;
       previous = scrollY;
     } while (still < 8 && performance.now() < deadline);
-    if (still < 8) throw new Error('The camera scroll gesture did not settle');
+    if (still < 8) throw new Error('The vertical scroll gesture did not settle');
   });
   const checkProbe = async label => {
     const samples = await page.evaluate(() => {
       const probe = window.cameraMotionProbe;
       cancelAnimationFrame(probe.frame);
       delete window.cameraMotionProbe;
-      return probe.samples.filter(sample => sample.pinned);
+      return probe.samples;
     });
-    assert(samples.length >= 2 && samples.some(sample => Math.abs(sample.scrollY-samples[0].scrollY) > 20),
-      label + ' should capture frames during native scrolling');
+    assert(samples.length >= 2 && samples.some(sample => sample.scrollY-samples[0].scrollY > 20),
+      label + ' should capture native downward scrolling');
     for (const sample of samples) {
-      assert(Math.abs(sample.heroTop) < 1.1 && Math.abs(sample.projectTop) < 1.1 &&
-        Math.abs(sample.worldY) < .01 && Math.abs(sample.cardTop-samples[0].cardTop) < 1.1 &&
-        Math.abs(sample.anchor-samples[0].anchor) < 1,
-        label + ' must keep the horizon, cards and logical anchor fixed on every frame: ' + JSON.stringify(sample));
+      for (const item of ['hero','project','card']) {
+        assert(Math.abs(sample[item+'Left']-samples[0][item+'Left']) < 1.1 &&
+          Math.abs(sample[item+'Top']+sample.scrollY-samples[0][item+'Top']-samples[0].scrollY) < 1.1,
+          label + ' should move ' + item + ' only with native vertical scroll: ' + JSON.stringify(sample));
+      }
     }
   };
   await seekHeroScroll(page, .1);
-  const opening = await page.locator('.tm-explorer-hero').evaluate(el =>
-    ({left:el.getBoundingClientRect().left, pageY:scrollY}));
   await startProbe();
   await gesture();
-  await page.waitForFunction(({left, pageY}) => scrollY > pageY + 20 &&
-    document.querySelector('.tm-explorer-hero').getBoundingClientRect().left < left - 20, opening);
-  // Capture live frames through momentum, then settle before seeking the rail.
+  await page.waitForFunction(() => {
+    const samples = window.cameraMotionProbe.samples;
+    return samples.some(sample => sample.scrollY-samples[0].scrollY > 20);
+  });
   await settle();
   await checkProbe('The opening gesture');
-  const start = await seekProjectGallery(section, 0.1);
+  await seekProjectGallery(section, .1);
   await startProbe();
   await gesture();
-  await page.waitForFunction(({first, pageY}) =>
-    scrollY > pageY + 20 && document.querySelector('#project .tm-hung-paper').getBoundingClientRect().left < first - 20, start);
+  await page.waitForFunction(() => {
+    const samples = window.cameraMotionProbe.samples;
+    return samples.some(sample => sample.scrollY-samples[0].scrollY > 20);
+  });
   await settle();
-  await checkProbe('The gallery gesture');
+  await checkProbe('The project gesture');
 }
 
 async function checkChapters(page, width) {
@@ -850,7 +686,6 @@ async function checkChapters(page, width) {
       const navHeight = document.querySelector('[data-editorial-nav]').getBoundingClientRect().height;
       let pageTop = 0;
       for (let node = el; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
         pageTop += node.offsetTop;
       }
       window.scrollTo({top: pageTop - navHeight, behavior: 'instant'});
@@ -1309,9 +1144,9 @@ try {
     }));
   assert(fallbackInk, 'All eight letters should have visible solid ink when the atlas fails');
   assert.notEqual(await fallback.locator('.tm-explorer-masthead').getAttribute('data-paint-ready'), 'true');
-  assert(await fallback.locator('.tm-camera-space .tm-explorer-sky').isVisible() &&
-    await fallback.locator('.tm-camera-space .tm-explorer-star').count() > 14,
-    'The panoramic CSS sky should work without WebGL');
+  assert(await fallback.locator('.tm-explorer-hero .tm-explorer-sky').isVisible() &&
+    await fallback.locator('.tm-explorer-hero .tm-explorer-star').count() >= 14,
+    'The hero CSS sky should work without WebGL');
   await fallback.screenshot({path:'editorial-snapshots/hero-fallback.png'});
   const fallbackBox = await fallback.locator('.tm-explorer-moon').boundingBox();
   const unlit = await sampleSurface(fallback, fallbackBox);

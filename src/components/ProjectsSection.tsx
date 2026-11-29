@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import { PORTFOLIO_PROJECTS, type PortfolioProject } from '../data/portfolioData';
 import { LENS_BLOOM_POSTERS, type LensBloomPosterCard } from './PosterSection';
-import { documentTop } from '../utils/documentTop';
 import './ProjectsSection.css';
 
 interface ProjectsSectionProps {
@@ -46,7 +45,6 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onCloseAllProjects,
 }) => {
   const sectionRef = useRef<HTMLElement>(null);
-  const apertureRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const indexTrigger = useRef<HTMLButtonElement>(null);
   const handingOff = useRef(false);
@@ -64,111 +62,53 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
   useLayoutEffect(() => {
     const section = sectionRef.current;
-    const aperture = apertureRef.current;
     const track = trackRef.current;
-    if (!section || !aperture || !track) return;
+    if (!section || !track) return;
 
-    const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 600px)');
     const header = document.querySelector<HTMLElement>('[data-editorial-nav]');
-    let travel = 0;
-    let frame = 0;
     let focusFrame = 0;
-    let nativeFocus: HTMLElement | null = null;
 
-    const offset = () => Math.max(0, Math.min(travel, window.scrollY - documentTop(section)));
-    const paint = () => {
-      if (travel) track.style.transform = `translate3d(${-offset()}px, 0, 0)`;
-    };
-    const schedule = () => {
-      if (!travel || frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        paint();
-      });
-    };
-    const revealNative = (control: HTMLElement) => {
-      const study = control.closest<HTMLElement>('.tm-hung-study');
-      if (!study || section.dataset.galleryMode !== 'native') return;
-      const rail = track.getBoundingClientRect();
-      const card = study.getBoundingClientRect();
-      const limit = track.scrollWidth - track.clientWidth;
-      if (limit > 0 && (card.left < rail.left - 1 || card.right > rail.right + 1)) {
-        const left = Math.min(limit, Math.max(0, track.scrollLeft + card.left - rail.left));
-        track.scrollTo({ left, behavior: 'instant' });
-      }
+    const revealControl = (control: HTMLElement) => {
+      if (!control.closest('.tm-hung-study')) return;
       const rect = control.getBoundingClientRect();
-      const top = (header?.offsetHeight ?? 0) + 8;
-      const bottom = window.innerHeight - 8;
+      const top = (header?.offsetHeight ?? 0) + 12;
+      const bottom = window.innerHeight - 12;
       let delta = 0;
       if (rect.height > bottom - top) delta = (rect.top + rect.bottom - top - bottom) / 2;
       else if (rect.top < top) delta = rect.top - top;
       else if (rect.bottom > bottom) delta = rect.bottom - bottom;
       if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' });
     };
-    const keepNativeFocusVisible = (control: HTMLElement) => {
-      revealNative(control);
-      // Recheck after the current layout pass without following a control the
-      // user has since left. Later resize measurements also restore nativeFocus.
+
+    const keepFocusVisible = (control: HTMLElement) => {
+      revealControl(control);
       cancelAnimationFrame(focusFrame);
       focusFrame = requestAnimationFrame(() => {
-        if (document.activeElement === control) revealNative(control);
+        if (document.activeElement === control) revealControl(control);
       });
     };
+
     const measure = () => {
-      const wasPinned = section.dataset.galleryMode === 'pinned';
+      section.style.setProperty('--gallery-header', (header?.offsetHeight ?? 96) + 'px');
       const focused = document.activeElement;
-      // Both pins release together, but native layout can resize again afterward.
-      // Retain the target for those real measurements until the user leaves it.
-      if (wasPinned && !motion.matches && focused instanceof HTMLElement && track.contains(focused)) {
-        nativeFocus = focused;
-      }
-      if (motion.matches || document.activeElement !== nativeFocus) nativeFocus = null;
-      section.style.setProperty('--gallery-header', `${header?.offsetHeight ?? 96}px`);
-      section.dataset.galleryMode = motion.matches ? 'pinned' : 'native';
-      // Open the sequence with one cover at the right edge. The leading space
-      // belongs to the track so ordinary page scroll brings every study across.
-      const firstStudy = track.querySelector<HTMLElement>('.tm-hung-study');
-      const lead = motion.matches && firstStudy ? Math.max(0, aperture.clientWidth - firstStudy.offsetWidth) : 0;
-      section.style.setProperty('--gallery-lead', `${lead}px`);
-      travel = motion.matches ? Math.max(0, track.scrollWidth - aperture.clientWidth) : 0;
-      section.style.setProperty('--gallery-travel', `${travel}px`);
-      if (travel) {
-        track.scrollLeft = 0;
-        paint();
-      } else {
-        track.style.removeProperty('transform');
-        if (nativeFocus) keepNativeFocusVisible(nativeFocus);
+      if (focused instanceof HTMLElement && track.contains(focused) && focused.matches(':focus-visible')) {
+        keepFocusVisible(focused);
       }
     };
 
-    // A clipped viewport cannot acquire a second, browser-managed scrollLeft
-    // when Tab moves to an offscreen box. Move along the page's scroll axis.
     const revealFocusedStudy = (event: FocusEvent) => {
-      if (!(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
-      if (!travel) {
-        keepNativeFocusVisible(event.target);
-        return;
+      if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) {
+        keepFocusVisible(event.target);
       }
-      const study = event.target.closest<HTMLElement>('.tm-hung-study');
-      if (!study) return;
-      const current = offset();
-      const left = study.offsetLeft;
-      const right = left + study.offsetWidth;
-      let next: number;
-      if (left < current - 1) next = left;
-      else if (right > current + aperture.clientWidth + 1) next = right - aperture.clientWidth;
-      else return;
-      const start = documentTop(section);
-      window.scrollTo({ top: start + Math.min(travel, Math.max(0, next)), behavior: 'instant' });
-      paint();
     };
-    const handleRailKeys = (event: KeyboardEvent) => {
+
+    const handleProjectKeys = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      if (!['Home', 'End', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
       const studies = [...track.querySelectorAll<HTMLElement>('.tm-hung-study')];
       const currentStudy = document.activeElement?.closest<HTMLElement>('.tm-hung-study');
       const current = currentStudy ? studies.indexOf(currentStudy) : -1;
-      let next = current + (event.key === 'ArrowLeft' ? -1 : 1);
+      let next = current + (['ArrowUp', 'ArrowLeft'].includes(event.key) ? -1 : 1);
       if (event.key === 'Home') next = 0;
       if (event.key === 'End') next = studies.length - 1;
       const target = studies[Math.max(0, Math.min(next, studies.length - 1))];
@@ -178,22 +118,16 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
 
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(aperture);
     observer.observe(track);
     if (header) observer.observe(header);
-    motion.addEventListener('change', measure);
     window.addEventListener('resize', measure);
-    window.addEventListener('scroll', schedule, { passive: true });
     track.addEventListener('focusin', revealFocusedStudy);
-    track.addEventListener('keydown', handleRailKeys);
+    track.addEventListener('keydown', handleProjectKeys);
     return () => {
       observer.disconnect();
-      motion.removeEventListener('change', measure);
       window.removeEventListener('resize', measure);
-      window.removeEventListener('scroll', schedule);
       track.removeEventListener('focusin', revealFocusedStudy);
-      track.removeEventListener('keydown', handleRailKeys);
-      cancelAnimationFrame(frame);
+      track.removeEventListener('keydown', handleProjectKeys);
       cancelAnimationFrame(focusFrame);
     };
   }, []);
@@ -281,11 +215,11 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const activePoster = POSTER_SERIES[posterSlide];
 
   return (
-    <section ref={sectionRef} id="project" className="tm-projects tm-epok-gallery tm-hanging-gallery" aria-labelledby="tm-gallery-title">
+    <section ref={sectionRef} id="project" data-gallery-mode="vertical" className="tm-projects tm-epok-gallery tm-hanging-gallery" aria-labelledby="tm-gallery-title">
       <div className="tm-epok-shell tm-hung-shell">
         <h2 id="tm-gallery-title" className="tm-hung-heading">Selected projects</h2>
 
-        <div className="tm-hung-window" ref={apertureRef}>
+        <div className="tm-hung-window">
           <div
             className="tm-hung-strip"
             ref={trackRef}
