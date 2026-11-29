@@ -223,6 +223,14 @@
   .tm-box-description { font-size: 13px; line-height: 1.5; }
   .tm-box-action { width: 42px; height: 42px; }
 }
+/* Give the horizontal arrival one complete screen: the heading and first
+   cover fit together, with the next project starting below the fold. */
+@media (min-height: 600px) {
+  #project .tm-hung-study:first-child .tm-hung-paper {
+    height: max(320px, calc(100svh - var(--gallery-header, 96px) - 16px - var(--tm-heading-size) * 1.15 - clamp(24px, 4vw, 56px) - 24px));
+    aspect-ratio: auto;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .tm-box-cover, .tm-box-action { transition: none; }
   .tm-hung-paper:hover .tm-box-cover, .tm-hung-paper:hover .tm-box-action { transform: none; }

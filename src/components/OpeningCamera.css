@@ -19,8 +19,8 @@
   transform: none !important;
 }
 
-/* The viewport is as tall as Projects. Its parent leaves one hero-height
-   of sticky travel, then releases the same content into vertical scrolling. */
+/* The viewport is as tall as Projects. One hero-height of sticky travel
+   covers the sideways move and full-screen arrival hold before vertical scroll. */
 .tm-camera-sequence[data-camera-mode="pan"] {
   height: var(--camera-height, auto);
 }
