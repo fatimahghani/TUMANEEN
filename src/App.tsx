@@ -118,12 +118,10 @@ export default function App() {
         setActiveTransitionKey(null);
         setRevealedSection(null);
         const target = document.getElementById(sectionId);
-        const projects = document.getElementById('project');
-        const pan = document.querySelector('.tm-camera-sequence')?.getAttribute('data-camera-mode') === 'pan';
         if (target) {
           window.scrollTo({
             top: documentTop(target),
-            behavior: pan && projects && window.scrollY <= documentTop(projects) + 1 ? 'smooth' : 'instant',
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
           });
         }
         return;

@@ -207,53 +207,14 @@
   outline-offset: 3px;
 }
 
-/* Motion preferences use large, naturally scrolling project panels. */
-.tm-hanging-gallery[data-gallery-mode="native"] :is(.tm-hung-heading, .tm-hung-footer) {
+/* Project panels follow the page in one naturally scrolling column. */
+#project :is(.tm-hung-heading, .tm-hung-footer) {
   width: min(100%, 1100px);
   margin-inline: auto;
 }
-.tm-hanging-gallery[data-gallery-mode="native"] .tm-hung-heading {
-  padding-top: calc(var(--gallery-header) + 16px);
+#project .tm-hung-heading {
+  padding-top: calc(var(--gallery-header, 96px) + 16px);
 }
-.tm-hanging-gallery[data-gallery-mode="native"] .tm-hung-strip {
-  transform: none !important;
-}
-#project[data-gallery-mode="pinned"] {
-  height: calc(100svh + var(--gallery-travel, 0px));
-  overflow: clip;
-}
-#project[data-gallery-mode="pinned"] .tm-hung-shell {
-  position: sticky;
-  top: 0;
-  height: 100svh;
-  padding-top: var(--gallery-header);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: clamp(12px, 2svh, 22px);
-}
-#project[data-gallery-mode="pinned"] .tm-hung-window {
-  overflow: clip;
-  overflow-clip-margin: 5px;
-}
-#project[data-gallery-mode="pinned"] .tm-hung-strip {
-  position: relative;
-  display: flex;
-  align-items: start;
-  gap: clamp(24px, 4.5vw, 72px);
-  width: max-content;
-  max-width: none;
-  margin: 0;
-  padding-block: 5px;
-  padding-inline-start: var(--gallery-lead, 0px);
-  overflow: visible;
-  scroll-snap-type: none;
-}
-#project[data-gallery-mode="pinned"] .tm-hung-study {
-  flex: none;
-  width: min(78vw, 1100px, calc((100svh - var(--gallery-header) - 152px) * 1.5));
-}
-#project[data-gallery-mode="pinned"] .tm-hung-footer { padding: 0; }
 @media (max-width: 600px) {
   .tm-hung-paper { aspect-ratio: 4 / 5; padding: 28px 24px; border-radius: 18px; }
   .tm-box-content { gap: 14px; }
@@ -261,8 +222,6 @@
   .tm-box-category { padding: 8px 12px; font-size: 9px; letter-spacing: .045em; }
   .tm-box-description { font-size: 13px; line-height: 1.5; }
   .tm-box-action { width: 42px; height: 42px; }
-  #project[data-gallery-mode="pinned"] .tm-hung-study { width: calc(100vw - var(--tm-gutter) * 2); }
-  #project[data-gallery-mode="pinned"] .tm-hung-paper { max-height: calc(100svh - var(--gallery-header) - 150px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .tm-box-cover, .tm-box-action { transition: none; }
