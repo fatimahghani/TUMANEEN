@@ -293,10 +293,16 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             aria-label="Project case studies"
             tabIndex={0}
           >
-            {galleryEntries.map((entry) => {
+            {galleryEntries.map((entry, index) => {
               const title = entryTitle(entry);
               const id = entry.kind === 'case' ? entry.project.id : entry.id;
               const cover = entry.kind === 'case' ? entry.project.slides[0].imageUrl : POSTER_SERIES[0].src;
+              const category = entry.kind === 'case'
+                ? entry.project.discipline === 'Packaging' ? 'Brand identity & packaging' : entry.project.discipline
+                : 'Typography & print';
+              const description = entry.kind === 'case'
+                ? entry.project.tagline
+                : 'Three stories, told through Urdu type.';
 
               return (
                 <article
@@ -313,7 +319,17 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     aria-label={'Open ' + title + ' case study'}
                   >
                     <img className="tm-box-cover" src={cover} alt="" loading="lazy" decoding="async" draggable={false} />
-                    <span className="tm-box-title">{title}</span>
+                    <span className="tm-box-number" aria-hidden="true">
+                      {String(index + 1).padStart(2, '0')} / {String(galleryEntries.length).padStart(2, '0')}
+                    </span>
+                    <span className="tm-box-content">
+                      <span className="tm-box-category">{category}</span>
+                      <span className="tm-box-title">{title}</span>
+                      {description && <span className="tm-box-description">{description}</span>}
+                    </span>
+                    <span className="tm-box-action" aria-hidden="true">
+                      <ArrowUpRight size={24} strokeWidth={1.6} />
+                    </span>
                   </button>
                 </article>
               );
