@@ -116,7 +116,8 @@
   background: transparent; text-decoration: none; cursor: pointer;
 }
 .tm-explorer-next svg { transition: transform .2s ease; }
-.tm-explorer-next:hover svg { transform: translateY(4px); }
+.tm-explorer-next:hover svg { transform: translateX(4px); }
+.tm-camera-sequence[data-camera-mode="native"] .tm-explorer-next svg { rotate: 90deg; }
 .tm-explorer-hero :is(button,a):focus-visible { outline: 2px solid var(--explorer-burgundy); outline-offset: 3px; }
 
 @media (min-aspect-ratio: 2/1) {

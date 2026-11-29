@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
+import { ExplorerSky } from './ExplorerSky';
+import { documentTop } from '../utils/documentTop';
 import './OpeningCamera.css';
 
 interface OpeningCameraProps {
@@ -6,10 +8,109 @@ interface OpeningCameraProps {
   children: React.ReactNode;
 }
 
-// Keep the landing scene and project showcase in the natural document flow.
-export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) => (
-  <div className="tm-camera-sequence" data-camera-mode="native">
-    <div id="home" className="tm-camera-home">{home}</div>
-    <div className="tm-camera-projects">{children}</div>
-  </div>
-);
+export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) => {
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const worldRef = useRef<HTMLDivElement>(null);
+  const homeRef = useRef<HTMLDivElement>(null);
+  const projectsRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const scene = sceneRef.current, world = worldRef.current;
+    const cover = homeRef.current, projects = projectsRef.current;
+    if (!scene || !world || !cover || !projects) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 600px)');
+    let start = 0, distance = 0, width = 0, frame = 0;
+
+    const clear = () => {
+      world.style.removeProperty('transform');
+      projects.style.removeProperty('transform');
+      scene.style.removeProperty('--camera-sky-x');
+      scene.style.removeProperty('--camera-height');
+      scene.style.removeProperty('--camera-viewport-height');
+      scene.style.removeProperty('--camera-sky-height');
+    };
+    const paint = () => {
+      if (!motion.matches || !distance) {
+        clear();
+        return;
+      }
+      const travelled = Math.max(0, Math.min(distance, window.scrollY - start));
+      const progress = travelled / distance;
+      const pan = Math.round(progress * width);
+      // The first screen of scroll pans across the shared landscape. After
+      // that, X stops and the sticky viewport releases into vertical Projects.
+      world.style.transform = `translate3d(${-pan}px, 0, 0)`;
+      scene.style.setProperty('--camera-sky-x', `${-pan * .4}px`);
+    };
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        paint();
+      });
+    };
+    const measure = () => {
+      start = documentTop(scene);
+      distance = cover.offsetHeight;
+      width = scene.clientWidth;
+      scene.dataset.cameraMode = motion.matches ? 'pan' : 'native';
+      // Keep Projects' logical document start one hero-height below Home,
+      // while placing it alongside Home for the opening camera movement.
+      if (motion.matches) {
+        projects.style.transform = `translate3d(${width}px, ${-distance}px, 0)`;
+        const contentHeight = Math.max(distance, projects.offsetHeight);
+        // A full-height project viewport pins for exactly the opening distance.
+        // Its bottom then meets the sequence's bottom, so CSS scrolls it up
+        // naturally: no nested scroller or second sideways project rail.
+        scene.style.setProperty('--camera-viewport-height', `${contentHeight}px`);
+        scene.style.setProperty('--camera-height', `${distance + contentHeight}px`);
+        scene.style.setProperty('--camera-sky-height', `${distance}px`);
+      }
+      paint();
+    };
+    const revealFocusedPanel = (event: FocusEvent) => {
+      if (!motion.matches || !(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
+      if (cover.contains(event.target) && window.scrollY > start + 1) {
+        window.scrollTo({ top: start, behavior: 'instant' });
+      } else if (projects.contains(event.target) && window.scrollY < start + distance - 1) {
+        window.scrollTo({ top: start + distance, behavior: 'instant' });
+      } else return;
+      paint();
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(cover);
+    observer.observe(projects);
+    observer.observe(scene);
+    motion.addEventListener('change', measure);
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', schedule, { passive: true });
+    // Reveal the right-hand panel before its cards handle vertical focus.
+    scene.addEventListener('focusin', revealFocusedPanel, true);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', measure);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', schedule);
+      scene.removeEventListener('focusin', revealFocusedPanel, true);
+      cancelAnimationFrame(frame);
+      clear();
+      delete scene.dataset.cameraMode;
+    };
+  }, []);
+
+  return (
+    <div className="tm-camera-sequence" ref={sceneRef}>
+      <div className="tm-camera-viewport">
+        <div className="tm-camera-space" aria-hidden="true">
+          <ExplorerSky panorama />
+        </div>
+        <div className="tm-camera-world" ref={worldRef}>
+          <div id="home" className="tm-camera-home" ref={homeRef}>{home}</div>
+          <div className="tm-camera-projects" ref={projectsRef}>{children}</div>
+        </div>
+      </div>
+    </div>
+  );
+};
