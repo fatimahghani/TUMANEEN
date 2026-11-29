@@ -508,37 +508,27 @@ async function checkGalleryFocus(target) {
   assert.equal(state.stableFrames, 3, `Keyboard focus must reach the visible gallery control: ${JSON.stringify(state)}`);
 }
 
-async function checkProjectBoxes(covers, viewportWidth) {
-  assert.equal(await covers.count(), 4, 'Each of the four project covers needs an ink frame');
-  const frames = await covers.evaluateAll(buttons => Promise.all(buttons.map(async button => {
-    const overlay = getComputedStyle(button, '::after');
-    const url = overlay.maskImage.match(/^url\("(.+)"\)$/)?.[1];
-    if (!url || overlay.content === 'none' || overlay.pointerEvents !== 'none') {
-      throw new Error('Missing passive ink frame on ' + button.getAttribute('aria-label'));
-    }
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(image, 0, 0, 128, 128);
-    const alpha = ctx.getImageData(0, 0, 128, 128).data;
-    let rim = 0, interior = 0;
-    for (let y = 0; y < 128; y++) {
-      for (let x = 0; x < 128; x++) {
-        const inset = Math.min(x, y, 127 - x, 127 - y);
-        if (alpha[(y * 128 + x) * 4 + 3] > 25) {
-          if (inset < 22) rim++;
-          else interior++;
-        }
-      }
-    }
-    const title = button.querySelector('.tm-box-title');
-    const range = document.createRange();
-    range.selectNodeContents(title);
-    const label = range.getBoundingClientRect();
+async function checkProjectShowcase(covers, viewportWidth) {
+  assert.equal(await covers.count(), 4, 'Each of the four projects needs a showcase card');
+  const cards = await covers.evaluateAll(buttons => Promise.all(buttons.map(async button => {
     const box = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    const title = button.querySelector('.tm-box-title');
+    const category = button.querySelector('.tm-box-category');
+    const description = button.querySelector('.tm-box-description');
+    const content = button.querySelector('.tm-box-content');
+    const action = button.querySelector('.tm-box-action');
+    if (!title || !category || !description || !content || !action?.querySelector('svg')) {
+      throw new Error('Missing project details or open arrow on ' + button.getAttribute('aria-label'));
+    }
+    const visibleInside = node => {
+      const rect = node.getBoundingClientRect(), nodeStyle = getComputedStyle(node);
+      return rect.width > 0 && rect.height > 0 && nodeStyle.display !== 'none' &&
+        nodeStyle.visibility === 'visible' && Number(nodeStyle.opacity) > 0 &&
+        rect.left >= box.left - 1 && rect.top >= box.top - 1 &&
+        rect.right <= box.right + 1 && rect.bottom <= box.bottom + 1;
+    };
+    const textGroup = content.getBoundingClientRect();
     const cover = button.querySelector('.tm-box-cover');
     if (!cover?.src) throw new Error('Missing project photograph on ' + button.getAttribute('aria-label'));
     // Decode each source independently so offscreen, lazily loaded covers are
@@ -548,29 +538,28 @@ async function checkProjectBoxes(covers, viewportWidth) {
     await photograph.decode();
     const photographBox = cover.getBoundingClientRect();
     const photographStyle = getComputedStyle(cover);
-    return {rim, interior, title:title.textContent.trim(), expected:button.closest('article').dataset.galleryTitle,
-      text:button.innerText.trim(), width:box.width, height:box.height,
+    return {title:title.textContent.trim(), expected:button.closest('article').dataset.galleryTitle,
+      category:category.textContent.trim(), description:description.textContent.trim(),
+      detailsVisible:[title,category,description,action].every(visibleInside),
+      width:box.width, height:box.height, radius:parseFloat(style.borderTopLeftRadius),
+      clipsImage:['hidden','clip'].includes(style.overflowX) && ['hidden','clip'].includes(style.overflowY),
       source:photograph.src, imageWidth:photograph.naturalWidth, imageHeight:photograph.naturalHeight,
       visibleImage:photographStyle.display !== 'none' && photographStyle.visibility === 'visible' &&
-        parseFloat(photographStyle.opacity) > 0 && photographBox.width > box.width*.8 && photographBox.height > box.height*.8,
-      containedImage:photographBox.left >= box.left && photographBox.top >= box.top &&
-        photographBox.right <= box.right && photographBox.bottom <= box.bottom,
-      centerX:label.left + label.width/2 - box.left - box.width/2,
-      centerY:label.top + label.height/2 - box.top - box.height/2};
+        parseFloat(photographStyle.opacity) > 0 && photographBox.left <= box.left + 2 && photographBox.top <= box.top + 2 &&
+        photographBox.right >= box.right - 2 && photographBox.bottom >= box.bottom - 2,
+      centerX:textGroup.left + textGroup.width/2 - box.left - box.width/2,
+      centerY:textGroup.top + textGroup.height/2 - box.top - box.height/2};
   })));
-  assert(frames.every(frame => frame.rim > 80 && frame.interior < 20),
-    'The hand-drawn ink should stay around the edge of each box');
-  const previousWidth = viewportWidth === 375 ? 307.5 : 486;
-  for (const box of frames) {
-    assert(box.title && box.title === box.expected && box.text === box.title,
-      'Each box should show only its project name over the photograph: ' + JSON.stringify(box));
-    assert(box.imageWidth > 0 && box.imageHeight > 0 && box.visibleImage && box.containedImage,
-      'Each project photograph should load and fit inside its ink frame: ' + JSON.stringify(box));
-    assert(box.width < previousWidth && box.height > 0 &&
+  for (const box of cards) {
+    assert(box.title && box.title === box.expected && box.category && box.description && box.detailsVisible,
+      'Each card should show its project name, category, short description and open arrow: ' + JSON.stringify(box));
+    assert(box.imageWidth > 0 && box.imageHeight > 0 && box.visibleImage && box.clipsImage && box.radius > 0,
+      'Each project photograph should fill a rounded, clipped showcase card: ' + JSON.stringify(box));
+    assert(box.width >= viewportWidth * (viewportWidth < 600 ? .75 : .5) && box.height > 200 &&
       Math.abs(box.centerX) < 3 && Math.abs(box.centerY) < 5,
-      'The compact box should center its project title: ' + JSON.stringify(box));
+      'The large showcase card should center its project details: ' + JSON.stringify(box));
   }
-  assert.equal(new Set(frames.map(box => box.source)).size, 4, 'Each project should have its own cover artwork');
+  assert.equal(new Set(cards.map(box => box.source)).size, 4, 'Each project should have its own cover artwork');
 }
 
 async function checkProjectGallery(page, width) {
@@ -593,7 +582,7 @@ async function checkProjectGallery(page, width) {
       !project.closest('.section-reveal-active') && !document.querySelector('.tm-page-turn-flash');
   });
   const {travel} = await seekProjectGallery(section, 0);
-  await checkProjectBoxes(covers, width);
+  await checkProjectShowcase(covers, width);
   const hasRules = await section.locator('.tm-hung-heading, .tm-hung-footer').evaluateAll(nodes =>
     nodes.some(el => ['borderTopWidth', 'borderBottomWidth'].some(edge => parseFloat(getComputedStyle(el)[edge]) > 0)));
   assert.equal(hasRules, false, 'The gallery should have no horizontal dividers');
@@ -618,8 +607,6 @@ async function checkProjectGallery(page, width) {
     if (fraction === 0) {
       assert(Math.abs(frame.firstRight-frame.right) < 4 && frame.first >= frame.left - 1,
         'The first case study should start fully visible at the right edge of the gallery');
-      if (width >= 1024) assert(frame.first > (frame.left+frame.right)/2,
-        'The first desktop project should begin on the right side of the section');
     }
     if (fraction === 1) assert(Math.abs(frame.last-frame.right) < 4, 'Last case study should finish at the gallery edge');
     await page.screenshot({path:`editorial-snapshots/projects-${width}-${name}.png`, animations:'disabled'});
