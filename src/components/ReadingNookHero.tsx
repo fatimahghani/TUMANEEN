@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowDown, Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import { RotatingMoon } from './RotatingMoon';
 import { ExplorerMasthead } from './ExplorerMasthead';
 import { ExplorerSky } from './ExplorerSky';
@@ -79,7 +79,7 @@ export const ReadingNookHero: React.FC<ReadingNookHeroProps> = ({ onSelectNav, o
         </>
       )}
       <a href="#project" className="tm-explorer-next" aria-label="Explore selected projects" onClick={(event) => navigate(event, 'project')}>
-        <ArrowDown size={34} strokeWidth={1.2} />
+        <ArrowRight size={34} strokeWidth={1.2} />
       </a>
     </section>
   );

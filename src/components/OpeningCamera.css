@@ -1,9 +1,65 @@
 .tm-camera-sequence {
   position: relative;
   isolation: isolate;
+  /* Contain the wide world without adding a horizontal scroll container. */
   overflow: clip;
 }
+.tm-camera-viewport,
+.tm-camera-world,
 .tm-camera-home,
 .tm-camera-projects {
   position: relative;
+}
+.tm-camera-world { z-index: 1; }
+.tm-camera-space { display: none; }
+
+/* Native mode takes effect atomically, even before pending scroll/resize
+   callbacks finish clearing their last inline camera positions. */
+.tm-camera-sequence[data-camera-mode="native"] :is(.tm-camera-world, .tm-camera-projects) {
+  transform: none !important;
+}
+
+/* The viewport is as tall as Projects. Its parent leaves one hero-height
+   of sticky travel, then releases the same content into vertical scrolling. */
+.tm-camera-sequence[data-camera-mode="pan"] {
+  height: var(--camera-height, auto);
+}
+.tm-camera-sequence[data-camera-mode="pan"] .tm-camera-viewport {
+  position: sticky;
+  top: 0;
+  height: var(--camera-viewport-height, 100svh);
+  overflow: clip;
+}
+
+/* One paper surface connects both panels. Celestial details stay within the
+   opening screen; the project column continues on the same plain paper. */
+.tm-camera-sequence[data-camera-mode="pan"] .tm-camera-space {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  pointer-events: none;
+  background: var(--tm-ivory) var(--tm-grain) repeat;
+  background-size: 160px 160px;
+}
+.tm-camera-space .tm-explorer-sky {
+  bottom: auto;
+  height: var(--camera-sky-height, 100svh);
+  overflow: visible;
+  transform: translate3d(var(--camera-sky-x, 0px), 0, 0);
+}
+.tm-camera-space .tm-explorer-stardust--beyond {
+  left: 112%;
+  top: 58%;
+  width: 35%;
+}
+
+/* Both panels share the paper backdrop. Each keeps its content clipped to
+   its own bounds, so the moon and foreground leave with the main page. */
+.tm-site .tm-camera-sequence[data-camera-mode="pan"] :is(.tm-explorer-hero, #project.tm-hanging-gallery) {
+  background: none;
+}
+.tm-camera-sequence[data-camera-mode="pan"] .tm-camera-home .tm-explorer-sky {
+  display: none;
 }
