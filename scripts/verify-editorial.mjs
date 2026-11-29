@@ -916,10 +916,15 @@ async function checkChapters(page, width) {
     assert(presentation.font.includes('Bodoni Moda'), id + ' chapter typography');
     assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
     if (id === 'services') assert(presentation.summaryContrast >= 4.5, 'The selected service description must be readable');
-    const orbit = presentation.orbitImage.match(/url\("([^"]*lunar-paper-[^"]+)"\)/);
-    assert(orbit && presentation.orbitVisible && presentation.orbitEvents === 'none',
-      id + ' should have a visible, passive lunar backdrop');
-    orbitSources.add(orbit[1]);
+    if (id === 'project') {
+      assert(!presentation.orbitVisible && presentation.orbitImage === 'none',
+        'Projects should use plain paper without the circular galaxy image');
+    } else {
+      const orbit = presentation.orbitImage.match(/url\("([^"]*lunar-paper-[^"]+)"\)/);
+      assert(orbit && presentation.orbitVisible && presentation.orbitEvents === 'none',
+        id + ' should have a visible, passive lunar backdrop');
+      orbitSources.add(orbit[1]);
+    }
     assert(presentation.left >= -1 && presentation.right <= width + 1 && presentation.overflow <= 2,
       id + ' must fit the viewport');
     await page.screenshot({path: `editorial-snapshots/chapter-${width}-${id}.png`, animations: 'disabled'});

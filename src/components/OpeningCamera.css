@@ -51,17 +51,6 @@
   top: 58%;
   width: 35%;
 }
-.tm-camera-orbit {
-  position: absolute;
-  top: 0;
-  left: 45%;
-  width: 150%;
-  height: 100%;
-  opacity: .5;
-  background: var(--tm-paper-orbit) center / 100% auto no-repeat;
-  transform: translate3d(var(--camera-orbit-x, 0px), 0, 0);
-  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
-}
 
 /* The content belongs to a continuous landscape, with no separate page fill
    or vertical cropping edge as the camera passes from lettering to projects. */
@@ -75,15 +64,9 @@
 .tm-camera-sequence[data-camera-mode="pan"] .tm-camera-home .tm-explorer-sky {
   display: none;
 }
-.tm-site .tm-camera-sequence[data-camera-mode="pan"] .tm-hung-shell::before {
-  content: none;
-}
 .tm-camera-sequence[data-camera-mode="pan"] #project[data-gallery-mode="pinned"] .tm-hung-shell {
   /* The camera viewport owns the pin; a second sticky layer would move the
      project controls vertically as the document scrolls underneath it. */
   position: relative;
   top: 0;
-}
-@media (forced-colors: active) {
-  .tm-camera-orbit { display: none; }
 }

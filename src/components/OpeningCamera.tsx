@@ -25,7 +25,6 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
       world.style.removeProperty('transform');
       projects.style.removeProperty('transform');
       scene.style.removeProperty('--camera-sky-x');
-      scene.style.removeProperty('--camera-orbit-x');
       scene.style.removeProperty('--camera-height');
       scene.style.removeProperty('--camera-viewport-height');
     };
@@ -41,7 +40,6 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
       // momentum. Scrolling changes only X; no frame has to compensate for Y.
       world.style.transform = `translate3d(${-pan}px, 0, 0)`;
       scene.style.setProperty('--camera-sky-x', `${-pan * .4}px`);
-      scene.style.setProperty('--camera-orbit-x', `${-pan * .65}px`);
     };
     const schedule = () => {
       if (frame) return;
@@ -100,7 +98,6 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
     <div className="tm-camera-sequence" ref={sceneRef}>
       <div className="tm-camera-viewport">
         <div className="tm-camera-space" aria-hidden="true">
-          <span className="tm-camera-orbit" />
           <ExplorerSky panorama />
         </div>
         <div className="tm-camera-world" ref={worldRef}>
