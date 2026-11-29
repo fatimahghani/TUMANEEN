@@ -299,11 +299,16 @@ async function checkOpeningCamera(page, width) {
     const cover = hero.getBoundingClientRect(), work = project.getBoundingClientRect();
     const moon = hero.querySelector('.tm-explorer-moon').getBoundingClientRect();
     const card = project.querySelector('.tm-hung-paper').getBoundingClientRect();
+    const nextCard = project.querySelectorAll('.tm-hung-paper')[1].getBoundingClientRect();
+    const headingRange = document.createRange();
+    headingRange.selectNodeContents(project.querySelector('.tm-hung-heading'));
+    const heading = headingRange.getBoundingClientRect();
     const surface = node => {
       const style = getComputedStyle(node);
       return {color:style.backgroundColor, image:style.backgroundImage};
     };
-    return {hero:cover.toJSON(), project:work.toJSON(), card:card.toJSON(), scrollY,
+    return {hero:cover.toJSON(), project:work.toJSON(), card:card.toJSON(), nextCard:nextCard.toJSON(),
+      heading:heading.toJSON(), headerHeight:document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0, scrollY,
       moon:{left:moon.left-cover.left, top:moon.top-cover.top, width:moon.width, height:moon.height, right:moon.right},
       sceneHeight:el.getBoundingClientRect().height,
       surfaces:[hero,project].map(surface), backdrop:surface(space),
@@ -319,8 +324,8 @@ async function checkOpeningCamera(page, width) {
     'The camera should open on the main page with Projects immediately to its right');
   assert(Math.abs(original.sceneHeight-original.hero.height-original.project.height) < 3,
     'The opening and vertical project stack should retain their combined document height');
-  let midpoint, arrival, previous = original;
-  for (const progress of [0,.25,.5,.75,.98,1,1.02,1.15]) {
+  let midpoint, settled, arrival, previous = original;
+  for (const progress of [0,.25,.5,.75,.8,.9,1,1.02,1.15]) {
     await seekHeroScroll(page, progress);
     const actual = await position();
     assert(['left','top','width','height'].every(key => Math.abs(actual.moon[key]-original.moon[key]) < 1),
@@ -343,20 +348,35 @@ async function checkOpeningCamera(page, width) {
       assert(Math.abs(actual.project.left-arrival.project.left) < 2 && Math.abs(actual.card.left-arrival.card.left) < 2 &&
         Math.abs(actual.project.top+actual.scrollY-arrival.project.top-arrival.scrollY) < 2 &&
         Math.abs(actual.card.top+actual.scrollY-arrival.card.top-arrival.scrollY) < 2,
-        'After arrival, the project column must immediately scroll vertically without further horizontal movement or a jump');
+        'After the full-screen hold, the project column should scroll vertically without further horizontal movement or a jump');
     }
     if (progress === .5) {
       midpoint = actual;
       assert(actual.hero.left < -width*.2 && actual.project.left > width*.2 && actual.project.left < width*.8,
         'The middle of the entry should show the camera moving to the right side of the scene');
     }
+    if (progress >= .8 && progress <= 1) {
+      assert(actual.moon.right <= 1 && Math.abs(actual.project.left) < 2 && Math.abs(actual.project.right-width) < 2 &&
+        Math.abs(actual.project.top) < 2,
+        'Projects should fill the screen before downward movement begins');
+      assert(actual.heading.top >= actual.headerHeight+4 && actual.heading.bottom < actual.card.top &&
+        actual.card.left >= -1 && actual.card.right <= width+1 && actual.card.bottom <= page.viewportSize().height+1 &&
+        actual.nextCard.top >= page.viewportSize().height-1,
+        'The arrival screen should show its heading and complete first project, with the next project below the fold: ' +
+          JSON.stringify({heading:actual.heading, card:actual.card, nextTop:actual.nextCard.top, header:actual.headerHeight}));
+      if (!settled) settled = actual;
+      else {
+        assert(actual.scrollY-settled.scrollY > 25 &&
+          ['left','top'].every(key => Math.abs(actual.project[key]-settled.project[key]) < 2 &&
+            Math.abs(actual.card[key]-settled.card[key]) < 2),
+          'The complete Projects screen should remain still through a clear arrival interval before vertical scrolling');
+      }
+    }
     if (progress === 1) {
       arrival = actual;
-      assert(actual.moon.right <= 1 && Math.abs(actual.project.left) < 2 && Math.abs(actual.project.top) < 2,
-        'The moon should leave with the main page as Projects arrives at the viewport origin');
       await page.waitForFunction(() => document.querySelector('.tm-explorer-moon')?.dataset.animating === 'false');
     }
-    if ([0,.5,1,1.15].includes(progress)) {
+    if ([0,.5,.9,1,1.15].includes(progress)) {
       await page.screenshot({path:'editorial-snapshots/camera-' + width + '-' + String(Math.round(progress*100)).padStart(3,'0') + '.png'});
     }
     previous = actual;
@@ -366,6 +386,11 @@ async function checkOpeningCamera(page, width) {
   assert(Math.abs(galleryMiddle.project.left) < 2 && Math.abs(galleryMiddle.card.left-arrival.card.left) < 2 &&
     Math.abs(galleryMiddle.card.top+galleryMiddle.scrollY-arrival.card.top-arrival.scrollY) < 2,
     'Further project scrolling should continue downward in the same column');
+  await seekHeroScroll(page, .9);
+  const reverseArrival = await position();
+  assert(['left','top'].every(key => Math.abs(reverseArrival.project[key]-settled.project[key]) < 2 &&
+    Math.abs(reverseArrival.card[key]-settled.card[key]) < 2),
+    'Scrolling back up should return to the same full-screen Projects view before the reverse horizontal move');
   await seekHeroScroll(page, .5);
   const reverse = await position();
   assert(Math.abs(reverse.hero.left-midpoint.hero.left) < 2 && Math.abs(reverse.project.left-midpoint.project.left) < 2 &&

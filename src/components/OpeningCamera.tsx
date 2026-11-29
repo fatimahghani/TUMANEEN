@@ -34,11 +34,14 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
         clear();
         return;
       }
-      const travelled = Math.max(0, Math.min(distance, window.scrollY - start));
-      const progress = travelled / distance;
+      // Finish the sideways move before the sticky screen releases. The
+      // remaining scroll gives the complete Projects view a moment to settle.
+      const panDistance = distance * .78;
+      const travelled = Math.max(0, Math.min(panDistance, window.scrollY - start));
+      const progress = travelled / panDistance;
       const pan = Math.round(progress * width);
-      // The first screen of scroll pans across the shared landscape. After
-      // that, X stops and the sticky viewport releases into vertical Projects.
+      // Move across, hold the full Projects screen, then release vertically.
+      // Native scroll still controls all three stages in both directions.
       world.style.transform = `translate3d(${-pan}px, 0, 0)`;
       scene.style.setProperty('--camera-sky-x', `${-pan * .4}px`);
     };
@@ -59,9 +62,9 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
       if (motion.matches) {
         projects.style.transform = `translate3d(${width}px, ${-distance}px, 0)`;
         const contentHeight = Math.max(distance, projects.offsetHeight);
-        // A full-height project viewport pins for exactly the opening distance.
-        // Its bottom then meets the sequence's bottom, so CSS scrolls it up
-        // naturally: no nested scroller or second sideways project rail.
+        // The pin outlasts the pan, keeping the full arrival screen visible.
+        // At the original section anchor its bottom meets the sequence bottom,
+        // and CSS releases the project column into natural vertical scrolling.
         scene.style.setProperty('--camera-viewport-height', `${contentHeight}px`);
         scene.style.setProperty('--camera-height', `${distance + contentHeight}px`);
         scene.style.setProperty('--camera-sky-height', `${distance}px`);
