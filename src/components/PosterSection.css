@@ -178,6 +178,45 @@
   .tm-ma-viewer-panel { max-height:94svh; }
   .tm-ma-viewer-notes p { font-size:12px; }
 }
+/* The first row and its heading form the archive's arrival screen. The other
+   rows keep their natural height as the visitor continues down the wall. */
+@media (min-height:600px) {
+  .tm-ma-exhibition {
+    --opening-gap: clamp(20px, 3vw, 45px);
+    /* The running head uses 4rem above, 1rem below, a 1.15 line height and a rule. */
+    --heading-height: calc(5rem + var(--tm-heading-size) * 1.15 + 1px);
+    padding-top: var(--opening-gap);
+    grid-template-rows: max(16rem, calc(100dvh - var(--heading-height) - var(--opening-gap) - 20px));
+  }
+  .tm-ma-exhibit { grid-template-rows: minmax(10rem, 1fr) auto; }
+  .tm-ma-exhibit:first-child { display: grid; container: archive-opening / inline-size; }
+}
+@media (min-height:600px) and (width > 690px) {
+  .tm-ma-exhibit:nth-child(2) { display: grid; container: archive-opening / inline-size; }
+}
+@media (min-height:600px) and (width > 1160px) {
+  .tm-ma-exhibit:nth-child(3) { display: grid; container: archive-opening / inline-size; }
+}
+
+/* Only the exhibits in the responsive first row share the available wall
+   height. Lower rows use the original stage and mounting dimensions. */
+@container archive-opening (min-width:0px) {
+  .tm-ma-stage {
+    height: auto;
+    container-type: size;
+  }
+  .tm-ma-stage .tm-ma-primary {
+    top: 54%;
+    left: 46%;
+    width: min(84cqw, calc((100cqh - 5rem) * .7));
+    transform: translate(-50%, -50%);
+  }
+  .tm-ma-exhibit--moodboard .tm-ma-stage .tm-ma-primary {
+    left: 56%;
+    width: min(76cqw, calc((100cqh - 5rem) * .7));
+  }
+  .tm-ma-stage .tm-ma-primary-paper img { max-height: none; }
+}
 @media (prefers-reduced-motion:reduce) {
   .tm-ma-museum *,.tm-ma-museum *::before,.tm-ma-museum *::after,
   .tm-ma-viewer *,.tm-ma-viewer *::before,.tm-ma-viewer *::after {
