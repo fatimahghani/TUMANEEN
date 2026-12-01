@@ -588,13 +588,23 @@ async function checkProjectGallery(page, width) {
   // At the end of the stack, the complete last card and its index leave sideways together.
   const height = page.viewportSize().height;
   const exitStart = await page.evaluate(() => scrollY);
-  let lastFrame;
-  for (const [name,progress] of [['end',0], ['middle',.5], ['arrival',1], ['continued',1.15], ['reverse',0]]) {
+  let lastFrame, settled;
+  const exitStops = [
+    ['end', 0], ['middle', .5], ['settled', .8], ['arrival', 1],
+    ['continued', 1.15], ['reverse-arrival', .9], ['reverse', 0],
+  ];
+  for (const [name,progress] of exitStops) {
     const frame = await section.evaluate(async (el, top) => {
       window.scrollTo({top, behavior:'instant'});
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const rect = node => node.getBoundingClientRect().toJSON();
-      return {project:rect(el), poster:rect(document.querySelector('#posters')),
+      const archive = document.querySelector('#posters');
+      const exhibits = [...archive.querySelectorAll('.tm-ma-exhibit')];
+      const firstRow = exhibits.filter(exhibit => Math.abs(rect(exhibit).top-rect(exhibits[0]).top) < 2);
+      return {project:rect(el), poster:rect(archive), heading:rect(archive.querySelector('h2')), scrollY,
+        art:firstRow.map(exhibit => rect(exhibit.querySelector('.tm-ma-primary-paper'))),
+        captions:firstRow.map(exhibit => rect(exhibit.querySelector('.tm-ma-exhibit-caption'))),
+        nextRow:rect(exhibits[firstRow.length]),
         card:rect(el.querySelector('.tm-hung-study:last-child .tm-hung-paper')),
         index:rect(el.querySelector('.tm-hung-footer button')), overflow:document.documentElement.scrollWidth-innerWidth};
     }, exitStart + progress * height);
@@ -611,10 +621,28 @@ async function checkProjectGallery(page, width) {
     }
     if (progress === .5) assert(frame.poster.left > width*.15 && frame.poster.left < width*.85,
       'Scrolling past the last project should bring Posters in from the right');
-    if (progress >= 1) assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.top+(progress-1)*height) < 2,
-      'After the transition Posters should fill the screen and then scroll vertically');
+    if (progress >= .8 && progress <= 1) {
+      assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.right-width) < 2 &&
+        Math.abs(frame.poster.top) < 2 && frame.project.right <= 2,
+        'The entire viewport should belong to Posters before vertical scrolling resumes');
+      const visible = box => box.width > 0 && box.height > 0 &&
+        box.left >= -1 && box.right <= width+1 && box.top >= -1 && box.bottom <= height+1;
+      assert(frame.art.length === (width <= 690 ? 1 : width <= 1160 ? 2 : 3) &&
+        [frame.heading, ...frame.art, ...frame.captions].every(visible) && frame.nextRow.top >= height-1,
+        'The archive heading, first row of artwork and captions should fit together above the next row: ' +
+          JSON.stringify({heading:frame.heading, art:frame.art, captions:frame.captions, nextTop:frame.nextRow.top}));
+      if (!settled) settled = frame;
+      else {
+        assert(Math.abs(frame.scrollY-settled.scrollY) > 25 && ['left','top'].every(key =>
+          Math.abs(frame.art[0][key]-settled.art[0][key]) < 2),
+          'The archive should hold the same full screen through additional scroll and on the return from the gallery');
+      }
+    }
+    if (progress > 1) assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.top+(progress-1)*height) < 2 &&
+      Math.abs(frame.art[0].top+frame.scrollY-settled.art[0].top-(exitStart+height)) < 2,
+      'Further scrolling should carry the archive and its art upward together from the settled screen');
     assert(frame.overflow <= 2, 'The Projects exit must fit the viewport');
-    if (['end','middle','arrival'].includes(name)) {
+    if (['end','middle','settled','arrival','continued'].includes(name)) {
       await page.screenshot({path:`editorial-snapshots/project-exit-${width}-${name}.png`, animations:'disabled'});
     }
   }
@@ -739,7 +767,16 @@ async function checkProjectScrollInput(page, width) {
       const samples = window.cameraMotionProbe.samples;
       return samples.some(sample => sample.scrollY - samples[0].scrollY > 20);
     });
+    if (phase === 'exit') {
+      // Even a short gesture that stops between chapters should finish the pan.
+      await page.waitForFunction(() => Math.abs(document.querySelector('#posters').getBoundingClientRect().left) < 2);
+    }
     await settle();
+    if (phase === 'exit' && width === 1440) {
+      const poster = await page.locator('#posters').boundingBox();
+      assert(Math.abs(poster.x) < 2 && Math.abs(poster.y) < 2,
+        'A single modest wheel gesture into the transition should land on the complete archive screen');
+    }
     const samples = await page.evaluate(() => {
       const probe = window.cameraMotionProbe;
       cancelAnimationFrame(probe.frame);
@@ -762,6 +799,18 @@ async function checkProjectScrollInput(page, width) {
         Math.abs(sample.nextTop-first.nextTop) < 1.1 && Math.abs(sample.nextLeft-sample.firstLeft-width) < 1.1),
         phase + ' should keep both panels on a level horizontal line during the gesture');
     }
+  }
+  if (width === 1440) {
+    await seekProjectGallery(section, 1);
+    const exitStart = await page.evaluate(() => scrollY);
+    await page.evaluate(y => window.scrollTo({top:y, behavior:'instant'}), exitStart + height * .5);
+    await page.waitForFunction(() => {
+      const left = document.querySelector('#posters').getBoundingClientRect().left;
+      return left > 2 && left < innerWidth - 2;
+    });
+    await page.mouse.wheel(0, -120);
+    await page.waitForFunction(y => Math.abs(scrollY-y) < 2 &&
+      Math.abs(document.querySelector('#project').getBoundingClientRect().left) < 2, exitStart);
   }
 }
 

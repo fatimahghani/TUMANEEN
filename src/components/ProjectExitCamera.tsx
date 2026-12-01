@@ -21,13 +21,16 @@ export function ProjectExitCamera({ children, posters }: ProjectExitCameraProps)
     const motion = window.matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 600px)');
     let start = 0;
     let screenHeight = 0;
+    let panDistance = 0;
     let width = 0;
     let lastPan = -1;
     let frame = 0;
+    let wheelDirection = 0;
+    let touchOrigin: number | null = null;
 
     const paint = () => {
-      if (!motion.matches || !screenHeight) return;
-      const progress = Math.min(1, Math.max(0, (window.scrollY - start) / screenHeight));
+      if (!motion.matches || !panDistance) return;
+      const progress = Math.min(1, Math.max(0, (window.scrollY - start) / panDistance));
       const pan = Math.round(progress * width);
       if (pan !== lastPan) {
         scene.style.setProperty('--exit-x', `-${pan}px`);
@@ -47,6 +50,8 @@ export function ProjectExitCamera({ children, posters }: ProjectExitCameraProps)
       scene.dataset.exitMode = motion.matches ? 'pan' : 'native';
       if (!motion.matches) return;
       screenHeight = document.documentElement.clientHeight;
+      // Reserve the last part of the pin for the fully visible archive.
+      panDistance = screenHeight * .78;
       width = scene.clientWidth;
       const endOfProjects = departure.offsetHeight;
       start = documentTop(scene) + endOfProjects - screenHeight;
@@ -55,7 +60,35 @@ export function ProjectExitCamera({ children, posters }: ProjectExitCameraProps)
       paint();
     };
 
+    // When a wheel or swipe comes to rest between pages, finish in the
+    // visitor's direction. Menu links, card focus and history control their
+    // own destinations and never need to trigger this adjustment.
+    const rememberWheel = (event: WheelEvent) => {
+      touchOrigin = null;
+      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        wheelDirection = 0;
+      } else if (event.deltaY) {
+        wheelDirection = Math.sign(event.deltaY);
+      }
+    };
+    const rememberTouch = (event: TouchEvent) => {
+      wheelDirection = 0;
+      touchOrigin = event.touches.length === 1 ? window.scrollY : null;
+    };
+    const settleGesture = (event: Event) => {
+      if (event.target !== document) return;
+      const y = window.scrollY;
+      const direction = touchOrigin === null ? wheelDirection : Math.sign(y - touchOrigin);
+      wheelDirection = 0;
+      touchOrigin = null;
+      const arrivalY = start + panDistance;
+      if (!direction || !motion.matches || y <= start || y >= arrivalY) return;
+      window.scrollTo({ top: direction > 0 ? Math.ceil(arrivalY) : start, behavior: 'smooth' });
+    };
+
     const revealFocusedPanel = (event: FocusEvent) => {
+      wheelDirection = 0;
+      touchOrigin = null;
       const target = event.target;
       if (!motion.matches || !(target instanceof HTMLElement) || !target.matches(':focus-visible')) return;
       const end = start + screenHeight;
@@ -70,6 +103,9 @@ export function ProjectExitCamera({ children, posters }: ProjectExitCameraProps)
     };
 
     measure();
+    scene.addEventListener('wheel', rememberWheel, { passive: true });
+    scene.addEventListener('touchstart', rememberTouch, { passive: true });
+    document.addEventListener('scrollend', settleGesture);
     const observer = new ResizeObserver(measure);
     observer.observe(departure);
     motion.addEventListener('change', measure);
@@ -78,6 +114,9 @@ export function ProjectExitCamera({ children, posters }: ProjectExitCameraProps)
     scene.addEventListener('focusin', revealFocusedPanel, true);
     return () => {
       observer.disconnect();
+      scene.removeEventListener('wheel', rememberWheel);
+      scene.removeEventListener('touchstart', rememberTouch);
+      document.removeEventListener('scrollend', settleGesture);
       motion.removeEventListener('change', measure);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', schedule);
