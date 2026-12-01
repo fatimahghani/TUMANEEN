@@ -259,21 +259,11 @@ async function swipe(session, from, to) {
   await dispatch('touchEnd', []);
 }
 
-// Read logical document anchors: the opening viewport can be sticky during the horizontal entry.
+// Use the measured scene and cover to seek through the first screen of scroll.
 async function seekHeroScroll(page, fraction) {
-  await page.locator('#project').evaluate(async (project, progress) => {
-    const topOf = element => {
-      let top = 0;
-      for (let node = element; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
-        top += node.offsetTop;
-      }
-      return top;
-    };
-    const destination = () => {
-      const start = topOf(document.querySelector('#home'));
-      return Math.round(start + (topOf(project) - start) * progress);
-    };
+  await page.locator('.tm-exit-sequence').evaluate(async (scene, progress) => {
+    const destination = () => Math.round(scene.getBoundingClientRect().top + scrollY +
+      scene.querySelector('#home').offsetHeight * progress);
     let target = destination(), stable = 0;
     window.scrollTo({top:target, behavior:'instant'});
     const deadline = performance.now() + 5000;
@@ -435,18 +425,11 @@ async function seekProjectGallery(section, fraction) {
   const state = await section.evaluate(async (el, progress) => {
     const track = el.querySelector('.tm-hung-strip');
     const first = el.querySelector('.tm-hung-paper');
-    const last = el.querySelector('.tm-hung-study:last-child .tm-hung-paper');
-    const topOf = node => {
-      let top = 0;
-      for (; node; node = node.offsetParent) {
-        if (node.classList.contains('tm-camera-viewport') && node.parentElement?.dataset.cameraMode === 'pan') continue;
-        top += node.offsetTop;
-      }
-      return top;
-    };
+    const scene = el.closest('.tm-exit-sequence');
+    const home = scene.querySelector('#home');
     const sample = () => {
-      const header = document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0;
-      const start = topOf(el), end = topOf(last)-header-24;
+      const start = scene.getBoundingClientRect().top + scrollY + home.offsetHeight;
+      const end = start + el.offsetHeight - innerHeight;
       const travel = Math.max(0, end-start);
       const targetY = Math.min(document.documentElement.scrollHeight-innerHeight, Math.max(0, start+travel*progress));
       const bounds = first.getBoundingClientRect();
@@ -484,8 +467,8 @@ async function checkGalleryFocus(target) {
       const focused = document.activeElement === button;
       const aperture = section.querySelector('.tm-hung-window').getBoundingClientRect();
       const inRail = !track.contains(button) || (x >= aperture.left && x <= aperture.right);
-      const headerBottom = Math.max(0, document.querySelector('[data-editorial-nav]')?.getBoundingClientRect().bottom ?? 0);
-      stableFrames = focused && inRail && x >= 0 && x <= innerWidth && y >= headerBottom && y <= innerHeight ? stableFrames + 1 : 0;
+      const reachable = button.contains(document.elementFromPoint(x, y));
+      stableFrames = focused && inRail && reachable ? stableFrames + 1 : 0;
       result = {intended:label(button), active:label(document.activeElement), rect:rect.toJSON(), aperture:aperture.toJSON(),
         trackScrollLeft:track.scrollLeft, sectionTop:section.getBoundingClientRect().top, scrollY, stableFrames};
     } while (stableFrames < 3 && performance.now() < deadline);
@@ -602,13 +585,49 @@ async function checkProjectGallery(page, width) {
       });
     }
   }
-  const posters = page.locator('#posters');
-  await posters.evaluate(el => {
-    const header = document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0;
-    window.scrollTo({top:el.getBoundingClientRect().top+scrollY-header-24, behavior:'instant'});
+  // At the end of the stack, the complete last card and its index leave sideways together.
+  const height = page.viewportSize().height;
+  const exitStart = await page.evaluate(() => scrollY);
+  let lastFrame;
+  for (const [name,progress] of [['end',0], ['middle',.5], ['arrival',1], ['continued',1.15], ['reverse',0]]) {
+    const frame = await section.evaluate(async (el, top) => {
+      window.scrollTo({top, behavior:'instant'});
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const rect = node => node.getBoundingClientRect().toJSON();
+      return {project:rect(el), poster:rect(document.querySelector('#posters')),
+        card:rect(el.querySelector('.tm-hung-study:last-child .tm-hung-paper')),
+        index:rect(el.querySelector('.tm-hung-footer button')), overflow:document.documentElement.scrollWidth-innerWidth};
+    }, exitStart + progress * height);
+    if (progress === 0) {
+      assert(Math.abs(frame.project.left) < 2 && frame.card.top >= -1 && frame.card.bottom <= frame.index.top+1 &&
+        frame.index.bottom <= height+1 && Math.abs(frame.poster.left-width) < 2,
+        'Projects should finish with the entire last cover and index on screen before Posters enters: ' + JSON.stringify(frame));
+      if (!lastFrame) lastFrame = frame;
+    }
+    if (progress <= 1) {
+      assert(Math.abs(frame.project.right-frame.poster.left) < 2 && Math.abs(frame.poster.top) < 2 &&
+        Math.abs(frame.card.top-lastFrame.card.top) < 2 && Math.abs(frame.index.top-lastFrame.index.top) < 2,
+        'The final project and entering Posters panel should share a level horizontal transition in both directions');
+    }
+    if (progress === .5) assert(frame.poster.left > width*.15 && frame.poster.left < width*.85,
+      'Scrolling past the last project should bring Posters in from the right');
+    if (progress >= 1) assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.top+(progress-1)*height) < 2,
+      'After the transition Posters should fill the screen and then scroll vertically');
+    assert(frame.overflow <= 2, 'The Projects exit must fit the viewport');
+    if (['end','middle','arrival'].includes(name)) {
+      await page.screenshot({path:`editorial-snapshots/project-exit-${width}-${name}.png`, animations:'disabled'});
+    }
+  }
+  const footerButton = section.getByRole('button',{name:/view index/i});
+  await footerButton.focus({preventScroll:true});
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#posters .tm-ma-primary-paper');
+    const rect = button.getBoundingClientRect();
+    return button === document.activeElement && button.contains(document.elementFromPoint(rect.left+rect.width/2, rect.top+rect.height/2));
   });
-  assert((await posters.boundingBox()).y < page.viewportSize().height*.5, 'Scrolling past the project stack must reveal Posters');
-  await page.screenshot({path:'editorial-snapshots/projects-' + width + '-exit.png', animations:'disabled'});
+  await page.keyboard.press('Shift+Tab');
+  await checkGalleryFocus(footerButton);
 
   await seekProjectGallery(section, 0);
   const firstCover = section.getByRole('button',{name:'Open LUMERA case study',exact:true});
@@ -665,7 +684,7 @@ async function checkProjectGallery(page, width) {
   await checkGalleryFocus(indexButton);
 }
 
-// The same downward wheel/touch input pans the opening, then scrolls the project stack vertically.
+// A native downward gesture should pan at each boundary and scroll the cards vertically between them.
 async function checkProjectScrollInput(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
   const section = page.locator('#project[data-gallery-mode="vertical"]');
@@ -681,21 +700,26 @@ async function checkProjectScrollInput(page, width) {
       await page.mouse.wheel(0, 160);
     }
   };
-  const startProbe = () => page.evaluate(() => {
-    const hero = document.querySelector('.tm-explorer-hero');
-    const project = document.querySelector('#project');
-    const card = project.querySelector('.tm-hung-paper');
-    const scene = document.querySelector('.tm-camera-sequence');
-    const panEnd = scene.getBoundingClientRect().top + scrollY + hero.offsetHeight;
-    const probe = window.cameraMotionProbe = {panEnd, samples:[], frame:0};
+  const startProbe = phase => page.evaluate(phase => {
+    const home = document.querySelector('#home');
+    const projects = document.querySelector('#project');
+    const scene = projects.closest('.tm-exit-sequence');
+    const projectStart = scene.getBoundingClientRect().top + scrollY + home.offsetHeight;
+    const panels = {
+      opening: [home, projects],
+      gallery: [projects, projects.querySelector('.tm-hung-paper')],
+      exit: [projects, document.querySelector('#posters')],
+    };
+    const [first, next] = panels[phase];
+    const end = phase === 'opening' ? projectStart : projectStart + projects.offsetHeight;
+    const probe = window.cameraMotionProbe = {end, samples:[], frame:0};
     const record = () => {
-      const cover = hero.getBoundingClientRect(), work = project.getBoundingClientRect(), artwork = card.getBoundingClientRect();
-      probe.samples.push({scrollY, heroTop:cover.top, heroLeft:cover.left,
-        projectTop:work.top, projectLeft:work.left, cardTop:artwork.top, cardLeft:artwork.left});
+      const a = first.getBoundingClientRect(), b = next.getBoundingClientRect();
+      probe.samples.push({scrollY, firstTop:a.top, firstLeft:a.left, nextTop:b.top, nextLeft:b.left});
       probe.frame = requestAnimationFrame(record);
     };
     record();
-  });
+  }, phase);
   const settle = () => page.evaluate(async () => {
     let previous = scrollY, still = 0;
     const deadline = performance.now() + 5000;
@@ -706,54 +730,39 @@ async function checkProjectScrollInput(page, width) {
     } while (still < 8 && performance.now() < deadline);
     if (still < 8) throw new Error('The vertical scroll gesture did not settle');
   });
-  const checkProbe = async (label, opening = false) => {
-    const {panEnd, samples:recorded} = await page.evaluate(() => {
+  for (const phase of ['opening','gallery','exit']) {
+    if (phase === 'opening') await seekHeroScroll(page, .1);
+    else await seekProjectGallery(section, phase === 'gallery' ? .1 : 1);
+    await startProbe(phase);
+    await gesture();
+    await page.waitForFunction(() => {
+      const samples = window.cameraMotionProbe.samples;
+      return samples.some(sample => sample.scrollY - samples[0].scrollY > 20);
+    });
+    await settle();
+    const samples = await page.evaluate(() => {
       const probe = window.cameraMotionProbe;
       cancelAnimationFrame(probe.frame);
       delete window.cameraMotionProbe;
-      return {panEnd:probe.panEnd, samples:probe.samples};
+      return probe.samples.filter(sample => sample.scrollY <= probe.end);
     });
-    const samples = opening ? recorded.filter(sample => sample.scrollY <= panEnd) : recorded;
-    assert(samples.length >= 2 && samples.some(sample => sample.scrollY-samples[0].scrollY > 20),
-      label + ' should capture downward wheel or touch input');
-    if (opening) {
-      assert(samples.some(sample => sample.projectLeft < samples[0].projectLeft-20),
-        'Downward input should bring Projects in from the right during the opening');
+    const first = samples[0];
+    assert(samples.length >= 2 && samples.some(sample => sample.scrollY-first.scrollY > 20),
+      phase + ' should capture downward wheel or touch input');
+    if (phase === 'gallery') {
       for (const sample of samples) {
-        assert(Math.abs(sample.heroTop-samples[0].heroTop) < 1.1 &&
-          Math.abs(sample.projectTop-samples[0].projectTop) < 1.1 &&
-          Math.abs(sample.cardTop-samples[0].cardTop) < 1.1 &&
-          Math.abs(sample.projectLeft-sample.heroLeft-width) < 1.1,
-          label + ' should keep a level continuous scene on every frame: ' + JSON.stringify(sample));
+        assert(['first','next'].every(item => Math.abs(sample[item+'Left']-first[item+'Left']) < 1.1 &&
+          Math.abs(sample[item+'Top']+sample.scrollY-first[item+'Top']-first.scrollY) < 1.1),
+          'The gallery should scroll vertically between the two transitions: ' + JSON.stringify(sample));
       }
     } else {
-      for (const sample of samples) {
-        for (const item of ['project','card']) {
-          assert(Math.abs(sample[item+'Left']-samples[0][item+'Left']) < 1.1 &&
-            Math.abs(sample[item+'Top']+sample.scrollY-samples[0][item+'Top']-samples[0].scrollY) < 1.1,
-            label + ' should move ' + item + ' only vertically after arrival: ' + JSON.stringify(sample));
-        }
-      }
+      assert(samples.some(sample => sample.nextLeft < first.nextLeft-20),
+        phase + ' should bring the incoming section in from the right during a downward gesture');
+      assert(samples.every(sample => Math.abs(sample.firstTop-first.firstTop) < 1.1 &&
+        Math.abs(sample.nextTop-first.nextTop) < 1.1 && Math.abs(sample.nextLeft-sample.firstLeft-width) < 1.1),
+        phase + ' should keep both panels on a level horizontal line during the gesture');
     }
-  };
-  await seekHeroScroll(page, .1);
-  await startProbe();
-  await gesture();
-  await page.waitForFunction(() => {
-    const samples = window.cameraMotionProbe.samples;
-    return samples.some(sample => sample.scrollY-samples[0].scrollY > 20);
-  });
-  await settle();
-  await checkProbe('The opening gesture', true);
-  await seekProjectGallery(section, .1);
-  await startProbe();
-  await gesture();
-  await page.waitForFunction(() => {
-    const samples = window.cameraMotionProbe.samples;
-    return samples.some(sample => sample.scrollY-samples[0].scrollY > 20);
-  });
-  await settle();
-  await checkProbe('The project gesture');
+  }
 }
 
 async function checkChapters(page, width) {
@@ -769,18 +778,19 @@ async function checkChapters(page, width) {
   assert(surface.grain.includes('data:image/svg+xml'), 'The paper should have a fine printed grain');
   const chapters = ['project', 'posters', 'process', 'about', 'services', 'contact-form'];
   const orbitSources = new Set();
+  const menu = page.getByRole('button', {name:'Open navigation', exact:true});
+  const initialMenu = await menu.boundingBox();
   for (const id of chapters) {
     const section = page.locator('#' + id);
     await section.evaluate(el => {
-      const navHeight = document.querySelector('[data-editorial-nav]').getBoundingClientRect().height;
-      let pageTop = 0;
-      for (let node = el; node; node = node.offsetParent) {
-        pageTop += node.offsetTop;
-      }
-      window.scrollTo({top: pageTop - navHeight, behavior: 'instant'});
+      window.scrollTo({top:el.getBoundingClientRect().top + scrollY, behavior:'instant'});
     });
-    await page.waitForFunction(() => document.querySelector('[data-editorial-nav]').getBoundingClientRect().y >= -1);
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const control = await menu.boundingBox();
+    const header = await page.locator('[data-editorial-nav]').boundingBox();
+    assert(control && Math.abs(control.x-initialMenu.x) < 1 && Math.abs(control.y-initialMenu.y) < 1 &&
+      header.width <= 64 && header.height <= 64 && await menu.getAttribute('aria-expanded') === 'false',
+      'The closed menu should keep the same compact corner button in ' + id);
     const presentation = await section.evaluate(el => {
       const heading = el.querySelector('h2');
       const bounds = el.getBoundingClientRect();
@@ -880,8 +890,10 @@ async function checkChapters(page, width) {
   await page.keyboard.press('Escape');
   await viewer.waitFor({state: 'hidden'});
   assert(await trigger.evaluate(el => el === document.activeElement), 'Closing the poster should restore focus');
-  const navigation = page.getByRole('navigation', {name: width < 768 ? 'Mobile section navigation' : 'Floating navigation'});
-  await navigation.getByRole('button', {name: 'About', exact: true}).click();
+  await menu.click();
+  const navigation = page.getByRole('navigation', {name:'Portfolio navigation'});
+  await navigation.getByRole('link', {name:'About', exact:true}).click();
+  await navigation.waitFor({state:'hidden'});
   await page.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 180);
 }
 
@@ -1164,7 +1176,12 @@ try {
       assert.deepEqual(await page.evaluate(sampleDust),stoppedDust,'Reduced motion should hold cursor-displaced grains still');
       await page.emulateMedia({reducedMotion:'no-preference'});
       await page.waitForFunction(()=>document.querySelector('.tm-explorer-moon')?.dataset.animating==='true');
-      await page.locator('#posters').scrollIntoViewIfNeeded();
+      await menu.click();
+      await nav.getByRole('link',{name:'Posters',exact:true}).click();
+      await page.waitForFunction(() => {
+        const rect = document.querySelector('#posters').getBoundingClientRect();
+        return Math.abs(rect.left) < 2 && Math.abs(rect.top) < 2;
+      });
       await page.waitForFunction(()=>document.querySelector('.tm-explorer-moon')?.dataset.animating==='false');
       const posters = page.locator('#posters');
       const posterBounds = await posters.boundingBox();

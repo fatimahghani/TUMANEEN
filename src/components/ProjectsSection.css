@@ -1,4 +1,7 @@
 .tm-projects.tm-epok-gallery.tm-hanging-gallery {
+  --gallery-inset: clamp(24px, 4vw, 56px);
+  --gallery-card-gap: clamp(28px, 5vw, 72px);
+  --gallery-index-height: 44px;
   position: relative;
   isolation: isolate;
   background: #d9d6d2;
@@ -63,13 +66,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 0 0 clamp(24px, 4vw, 56px);
+  padding: 0 0 var(--gallery-inset);
 }
 .tm-hung-footer button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--gallery-index-height);
   padding: 7px 0;
   border: 0;
   background: transparent;
@@ -82,10 +85,10 @@
 .tm-hung-strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(28px, 5vw, 72px);
+  gap: var(--gallery-card-gap);
   max-width: 1100px;
   margin-inline: auto;
-  padding-block: clamp(24px, 4vw, 56px);
+  padding-block: var(--gallery-inset);
 }
 .tm-hung-study {
   min-width: 0;
@@ -227,7 +230,17 @@
    cover fit together, with the next project starting below the fold. */
 @media (min-height: 600px) {
   #project .tm-hung-study:first-child .tm-hung-paper {
-    height: max(320px, calc(100svh - var(--gallery-header, 96px) - 16px - var(--tm-heading-size) * 1.15 - clamp(24px, 4vw, 56px) - 24px));
+    height: max(320px, calc(100svh - var(--gallery-header, 96px) - 16px - var(--tm-heading-size) * 1.15 - var(--gallery-inset) - 24px));
+    aspect-ratio: auto;
+  }
+
+  /* Frame the last cover and its index button together before leaving Projects. */
+  #project .tm-hung-study:last-child {
+    --menu-clearance: calc(var(--gallery-header, 44px) + 16px);
+    margin-block-start: max(0px, calc(var(--menu-clearance) - var(--gallery-card-gap)));
+  }
+  #project .tm-hung-study:last-child .tm-hung-paper {
+    height: max(320px, calc(100svh - var(--menu-clearance) - var(--gallery-inset) * 2 - var(--gallery-index-height)));
     aspect-ratio: auto;
   }
 }

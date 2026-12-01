@@ -71,40 +71,6 @@ body { background-color: var(--tm-ivory); }
   width: min(calc(100% - var(--tm-gutter) * 2), 1480px);
 }
 
-/* Running navigation and open cover menu. */
-.tm-site [data-editorial-nav] .tm-floating-surface,
-.tm-explorer-nav {
-  color: var(--tm-burgundy);
-  background: var(--tm-blush);
-  border-color: var(--tm-rule-dark);
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:first-child > span:first-child {
-  font-family: var(--tm-headline) !important;
-  font-weight: 700 !important;
-  letter-spacing: -.055em !important;
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:first-child > span:first-child {
-  font-size: 1.72rem !important;
-  color: var(--tm-burgundy);
-}
-.tm-floating-surface button:first-child > .font-serif { color: var(--tm-muted); }
-.tm-floating-surface button > .w-px, .tm-floating-surface nav button > .h-px { background-color: currentColor; }
-.tm-site [data-editorial-nav] nav { border-color: var(--tm-rule-dark); }
-.tm-site [data-editorial-nav] nav button { color: var(--tm-muted); }
-.tm-site [data-editorial-nav] nav button:is([aria-current], :hover) { color: var(--tm-burgundy); }
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:last-child {
-  color: var(--tm-blush);
-  border: 1px solid var(--tm-burgundy);
-  background: var(--tm-burgundy);
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:last-child:hover {
-  background: var(--tm-ink);
-  color: var(--tm-blush);
-}
-.tm-site [data-editorial-nav] .tm-floating-surface button:focus-visible { outline-color: var(--tm-burgundy); }
-.tm-explorer-nav a { color: var(--tm-burgundy); border-bottom: 1px solid var(--tm-rule-dark); }
-.tm-explorer-nav a:last-child { border-bottom: 0; }
-
 /* Posters stay mounted on pale paper, with a numbered catalogue caption. */
 .tm-site #posters.tm-ma-museum {
   --ma-paper: var(--tm-blush);
@@ -112,7 +78,7 @@ body { background-color: var(--tm-ivory); }
   --ma-rule: var(--tm-rule-dark);
   color: var(--tm-ink);
 }
-.tm-ma-running-head { padding-block: clamp(2.5rem, 5vw, 4rem) 1rem; }
+#posters .tm-ma-running-head { padding-block: 4rem 1rem; }
 .tm-ma-exhibition { padding-bottom: clamp(2.5rem, 5vw, 4rem); }
 .tm-ma-number-plaque {
   background: var(--tm-blush);
