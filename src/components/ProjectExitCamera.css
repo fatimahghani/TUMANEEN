@@ -1,0 +1,36 @@
+.tm-exit-sequence {
+  position: relative;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.tm-exit-stage,
+.tm-exit-departure,
+.tm-exit-arrival {
+  position: relative;
+}
+
+.tm-exit-sequence[data-exit-mode="pan"] .tm-exit-stage {
+  /* Scroll the entire project column into view first. Only its last screen
+     stays pinned while the two panels travel horizontally. */
+  position: sticky;
+  top: var(--exit-pin-top);
+  display: flow-root;
+}
+
+.tm-exit-sequence[data-exit-mode="pan"] .tm-exit-departure {
+  transform: translateX(var(--exit-x, 0px));
+}
+
+.tm-exit-sequence[data-exit-mode="pan"] .tm-exit-arrival {
+  /* Align the top of Posters with the final screen of Projects. Keep its
+     original document anchor for navigation and scroll restoration. */
+  transform: translate(calc(100% + var(--exit-x, 0px)), calc(0px - var(--exit-screen)));
+  margin-bottom: calc(0px - var(--exit-screen));
+}
+
+.tm-exit-sequence[data-exit-mode="pan"]::after {
+  content: '';
+  display: block;
+  height: var(--exit-screen);
+}

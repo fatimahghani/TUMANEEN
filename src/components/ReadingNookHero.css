@@ -88,27 +88,6 @@
 .tm-site .tm-explorer-hero .tm-explorer-moon {
   filter: sepia(.04) saturate(.83) contrast(1.025) brightness(1.025);
 }
-.tm-explorer-menu-button {
-  position: absolute; z-index: 8; left: 10px; top: 14px;
-  width: 44px; height: 44px; display: grid; place-items: center;
-  border: 0; border-radius: 0; background: transparent;
-  color: var(--explorer-burgundy); cursor: pointer;
-}
-.tm-explorer-menu-scrim { position: absolute; z-index: 6; inset: 0; border: 0; background: transparent; cursor: default; }
-.tm-explorer-nav {
-  position: absolute; z-index: 7; top: 62px; left: 18px;
-  display: flex; flex-direction: column; align-items: start; gap: 5px;
-  width: min(240px, calc(100% - 36px)); padding: 22px;
-  border: 1px solid rgba(101,12,8,.2); background: #f8ecdb;
-  box-shadow: 0 12px 35px rgba(75,40,30,.12);
-}
-.tm-explorer-nav a {
-  display: block; width: 100%; min-height: 44px; padding: 12px 0;
-  font: 500 13px/1.4 'Inter', sans-serif;
-  letter-spacing: .08em; text-decoration: none;
-  color: var(--explorer-burgundy);
-}
-.tm-explorer-nav a:hover { text-decoration: underline; text-underline-offset: 5px; }
 .tm-explorer-next {
   position: absolute; z-index: 5; right: 2.2%; bottom: 4%;
   display: grid; place-items: center; min-width: 44px; min-height: 44px;
@@ -131,7 +110,6 @@
   .tm-site .tm-explorer-hero { min-height: 580px; }
   .tm-explorer-foreground { width: 172%; max-width: none; left: -41%; bottom: -1px; }
   .tm-explorer-next { right: 3%; bottom: 3%; color: #fff7ec; mix-blend-mode: difference; }
-  .tm-explorer-menu-button { top: 10px; left: 10px; }
   .tm-explorer-star { opacity: .32; }
   .tm-explorer-star:nth-of-type(3n) { display: none; }
 }

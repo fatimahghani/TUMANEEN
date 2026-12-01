@@ -57,55 +57,12 @@
   font-family: var(--tm-font-text) !important;
   letter-spacing: .16em;
 }
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:first-child > span:first-child {
-  font: 450 clamp(18px, 1.7vw, 26px)/1.1 var(--tm-font-display) !important;
-  text-transform: none !important;
-  letter-spacing: -.035em !important;
-}
 .tm-site .tm-bridge-statement h2, .tm-site .tm-projects-title-row h2,
 .tm-site .tm-about h2, .tm-site .tm-services h2 { line-height: 1.06; }
 
 .tm-page-turn-flash {
   background: linear-gradient(105deg, rgba(75,40,48,.80), rgba(239,230,214,.18));
   border-right: 3px solid var(--tm-paper-light);
-}
-
-/* Sticky navigation: not a glassy product header, a magazine's running index. */
-.tm-site [data-editorial-nav] .tm-floating-surface {
-  background: var(--tm-burgundy);
-  color: var(--tm-paper-light);
-  border-bottom: 1px solid var(--tm-rule-light);
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child {
-  min-height: 66px;
-  max-width: 1440px;
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:first-child > span:first-child {
-  font-family: 'Fraunces', Georgia, serif;
-  font-weight: 700;
-  font-size: clamp(18px, 1.7vw, 26px);
-  text-transform: none;
-  letter-spacing: -.035em;
-}
-.tm-site [data-editorial-nav] nav button {
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .035em;
-}
-.tm-site [data-editorial-nav] button:last-child:focus-visible { outline-color: var(--tm-paper); }
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:last-child {
-  border: 1px solid var(--tm-paper-light);
-  background: transparent;
-  color: var(--tm-paper-light);
-  padding: 11px 15px;
-  box-shadow: none;
-}
-.tm-site [data-editorial-nav] .tm-floating-surface > div:first-child > button:last-child:hover {
-  background: var(--tm-paper-light);
-  color: var(--tm-wine);
 }
 
 /* Poster Archive museum styling lives in components/PosterSection.css. */
