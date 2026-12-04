@@ -20,11 +20,12 @@ import { ProcessSection } from './components/ProcessSection';
 import { ProjectsSection } from './components/ProjectsSection';
 import { PosterSection } from './components/PosterSection';
 import { AboutSection } from './components/AboutSection';
-import { ServicesSection } from './components/ServicesSection';
+import { StudioFooter } from './components/StudioFooter';
 import { ProjectInquiryDialog } from './components/ProjectInquiryDialog';
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<ChapterId>('home');
+  const [menuOnFooter, setMenuOnFooter] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const caseStudyTrigger = useRef<HTMLElement | null>(null);
   const [isAllProjectsOpen, setIsAllProjectsOpen] = useState<boolean>(false);
@@ -53,7 +54,9 @@ export default function App() {
 
   useEffect(() => {
     const sections = chapters.map(({ id }) => ({ id, el: document.getElementById(id) })).reverse();
+    const footer = document.getElementById('studio-footer');
     const handleScroll = () => {
+      if (footer) setMenuOnFooter(footer.getBoundingClientRect().top <= 36);
       const readingLine = window.innerHeight * 0.38;
       const current = sections.find(({ el }) => el && documentTop(el) <= window.scrollY + readingLine);
       if (current) setActiveNav(current.id);
@@ -203,6 +206,7 @@ export default function App() {
 
       <PortfolioMenu
         activeChapter={activeNav}
+        onDarkSurface={menuOnFooter}
         disabled={!!selectedProjectId || isAllProjectsOpen}
         onNavigate={scrollToSection}
         onContact={openInquiry}
@@ -231,17 +235,9 @@ export default function App() {
           <AboutSection onStartProject={openInquiry} />
         </div>
 
-        <div className={revealedSection?.id === 'services' ? 'section-reveal-active' : undefined}>
-          <ServicesSection
-            serviceId={serviceId}
-            onSelectService={setServiceId}
-            onInquire={(id, trigger) => {
-              setServiceId(id);
-              openInquiry(trigger);
-            }}
-          />
-        </div>
       </main>
+
+      <StudioFooter onNavigate={scrollToSection} inert={!!selectedProjectId || isAllProjectsOpen} />
 
       <ProjectInquiryDialog
         open={inquiryOpen}

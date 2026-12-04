@@ -23,9 +23,9 @@
 body { background-color: var(--tm-ivory); }
 ::selection { background: var(--tm-burgundy); color: var(--tm-blush); }
 
-/* The cover, chapters and footer share the same paper stock. */
+/* The cover and chapters share the same paper stock. */
 .tm-site :is(.tm-explorer-hero, #project.tm-hanging-gallery, #posters.tm-poster-archive,
-             .tm-process, .tm-about, .tm-services, .tm-site-footer) {
+             .tm-process, .tm-about) {
   background: var(--tm-ivory) var(--tm-grain) repeat;
   background-size: 160px 160px;
 }
@@ -35,10 +35,10 @@ body { background-color: var(--tm-ivory); }
 @media (orientation: portrait) {
   .tm-site { --tm-paper-orbit: url('/assets/retro/lunar-paper-tall.webp'); }
 }
-.tm-site :is(#posters, .tm-about, .tm-services) {
+.tm-site :is(#posters, .tm-about) {
   isolation: isolate;
 }
-.tm-site :is(#posters, .tm-about, .tm-services)::before {
+.tm-site :is(#posters, .tm-about)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -49,14 +49,13 @@ body { background-color: var(--tm-ivory); }
 }
 .tm-site #posters::before { background-position: center 1.5rem; }
 @media (forced-colors: active) {
-  .tm-site :is(#posters, .tm-about, .tm-services)::before {
+  .tm-site :is(#posters, .tm-about)::before {
     display: none;
   }
 }
 
 /* Chapter names and captions are small enough to let the prints lead. */
-.tm-site :is(.tm-poster-heading h2, .tm-hung-heading, .tm-process h2, .tm-about h2,
-             .tm-services h2),
+.tm-site :is(.tm-poster-heading h2, .tm-hung-heading, .tm-process h2, .tm-about h2),
 .tm-ma-viewer-notes h3, .tm-epok-overlay-panel h2, .tm-epok-study-header h2 {
   color: var(--tm-burgundy);
   margin: 0;
@@ -76,40 +75,6 @@ body { background-color: var(--tm-ivory); }
   color: var(--tm-ink);
 }
 .tm-site #project.tm-hanging-gallery::before, .tm-site #project.tm-hanging-gallery::after { content: none; }
-.tm-site .tm-about-plate::after { content: none; }
-.tm-site .tm-about-plate { box-shadow: .55rem .55rem 0 #dfc9b0; }
-.tm-site .tm-about-plate .tm-about-artwork-window { background: var(--tm-blush); }
-.tm-site .tm-about button:first-child { background: var(--tm-burgundy); color: var(--tm-blush); }
-.tm-site .tm-about button:nth-child(2) { background: transparent; color: var(--tm-burgundy); border-color: var(--tm-rule-dark); }
-.tm-site .tm-about button:first-child:hover { background: var(--tm-ink); }
-.tm-site .tm-about button:nth-child(2):hover { background: var(--tm-blush); }
-.tm-site :is(.tm-about, .tm-services) {
-  padding-block: clamp(3.25rem, 6vw, 5rem);
-  border-top: 1px solid var(--tm-rule-dark);
-}
-.tm-site .tm-service-card { min-height: 0; gap: 1.75rem; }
-.tm-site .tm-services > div:last-child > div:nth-child(2) {
-  border-block: 1px solid var(--tm-rule-dark);
-}
-.tm-site .tm-service-card:hover, .tm-site .tm-service-card:focus-within { background: #fbf0e099 !important; }
-.tm-site .tm-service-card[data-selected="true"] {
-  border-top-color: var(--tm-burgundy);
-  background: var(--tm-blush) !important;
-}
-.tm-site .tm-service-card h3 {
-  color: var(--tm-burgundy);
-  font-size: clamp(1.125rem, 1.6vw, 1.45rem);
-  line-height: 1.2;
-}
-.tm-site .tm-services h2 { margin-bottom: 1.35rem; }
-.tm-service-summary { color: var(--tm-muted); font-size: .875rem; line-height: 1.55; }
-
-.tm-site-footer {
-  border-top: 1px solid var(--tm-rule-dark);
-  color: var(--tm-muted);
-}
-.tm-site-footer a { color: var(--tm-burgundy); }
-
 /* Viewer components portal directly to body. Their chrome uses the same stock. */
 .tm-ma-viewer-scrim, .tm-epok-overlay-scrim { background: #171514db; }
 .tm-ma-viewer-panel, .tm-epok-study-panel, .tm-epok-overlay-panel {
