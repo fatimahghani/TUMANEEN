@@ -7,38 +7,36 @@ const STEPS = [
     title: 'Discovery',
     description: 'We talk through the brief and gather visual references.',
     image: 'discovery',
-    alt: 'Sunlight on the menu, shelves and espresso counter at Roast & Rhythm.',
-    focus: '55% 50%',
+    alt: 'A space explorer examines a stone through a magnifying glass.',
+    focus: '50% 1%',
   },
   {
     title: 'Strategy',
     description: 'I sketch two or three directions for you to choose from.',
     image: 'strategy',
-    alt: 'The illustrated coffee-cup character from the Roast & Rhythm identity study.',
+    alt: 'A gloved hand plots a course with drafting dividers.',
     focus: '50% 54%',
-    portrait: 'strategy-portrait',
   },
   {
     title: 'Design',
     description: 'I develop the chosen direction through type, color and layouts.',
     image: 'design',
-    alt: 'Painted swatches and the illustrated café menu in the Roast & Rhythm palette.',
-    focus: '58% 50%',
-    portrait: 'design-portrait',
+    alt: 'A hand aligns a red star cut from paper.',
+    focus: '50% 47%',
   },
   {
     title: 'Build',
     description: 'We review the mockups and refine the details together.',
     image: 'build',
-    alt: 'A hand holds the kraft takeaway carrier above two rust-red coffee cups.',
-    focus: '57% 48%',
+    alt: 'Tweezers position a red dish on a model space lander.',
+    focus: '50% 61%',
   },
   {
     title: 'Launch',
     description: 'I hand over the final artwork and files for print or screen.',
     image: 'launch',
-    alt: 'The finished takeaway cup, carrier, jar and coffee bag together on a wooden table.',
-    focus: '51% 52%',
+    alt: 'A rocket lifts off above a billowing plume.',
+    focus: '50% 7.5%',
   },
 ];
 
@@ -88,7 +86,7 @@ export function ProcessSection() {
       previous = position;
 
       const index = Math.floor(position);
-      // Let each photograph settle briefly around its natural scroll destination.
+      // Let each image settle briefly around its natural scroll destination.
       const t = clampUnit((position - index - .12) / .76);
       const slide = index + t * t * (3 - 2 * t);
       setActiveStep(Math.round(slide));
@@ -174,9 +172,9 @@ export function ProcessSection() {
             {STEPS.map(step => (
               <article key={step.image} className="tm-process-frame" aria-labelledby={`tm-step-${step.image}`}>
                 <picture className="tm-process-picture">
-                  {step.portrait && <source media="(max-width: 767px) and (orientation: portrait)"
-                    srcSet={`${IMAGE_ROOT}${step.portrait}.webp`} />}
-                  <img src={`${IMAGE_ROOT}${step.image}.webp`}
+                  <source media="(max-width: 767px) and (orientation: portrait)"
+                    srcSet={`${IMAGE_ROOT}space-${step.image}-portrait.webp`} />
+                  <img src={`${IMAGE_ROOT}space-${step.image}.webp`}
                     alt={step.alt} style={{ objectPosition: step.focus }} loading="lazy" decoding="async" />
                 </picture>
                 <div className="tm-process-caption">
