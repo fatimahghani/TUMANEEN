@@ -1,0 +1,104 @@
+.tm-about {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(3.75rem, 8svh, 7rem) var(--tm-gutter);
+  color: var(--tm-ink);
+}
+
+.tm-about-spread {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(2.5rem, 7vw, 8rem);
+  width: min(100%, 77rem);
+  margin-inline: auto;
+}
+
+.tm-about-print {
+  justify-self: end;
+  width: min(100%, 31rem, 47svh);
+  margin: 0;
+}
+
+.tm-about-print img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: clamp(4px, .55vw, 9px) solid var(--tm-burgundy);
+  box-shadow: .4rem .45rem 0 #ccb399;
+}
+
+.tm-about-print figcaption {
+  margin-top: .95rem;
+  color: var(--tm-muted);
+  font: italic .875rem/1.3 var(--tm-caption);
+}
+
+.tm-about-bio {
+  width: min(100%, 34rem);
+}
+
+.tm-about-bio p {
+  max-width: 36ch;
+  margin: 1rem 0 0;
+  color: var(--tm-ink);
+  font: 400 clamp(1.0625rem, 1.2vw, 1.25rem)/1.55 'Inter', sans-serif;
+  text-wrap: pretty;
+}
+
+.tm-about-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .2rem 1.25rem;
+  margin-top: clamp(1.2rem, 2.6vw, 2rem);
+}
+
+.tm-about-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.tm-about-start {
+  padding: .65rem 1.2rem;
+  color: var(--tm-blush);
+  background: var(--tm-burgundy);
+  font: 500 .9375rem/1.3 'Inter', sans-serif;
+}
+
+.tm-about-email {
+  color: var(--tm-burgundy);
+  font: 500 .875rem/1.3 'Inter', sans-serif;
+  overflow-wrap: anywhere;
+}
+.tm-about-email svg { flex: none; }
+.tm-about-actions button:focus-visible { outline: 2px solid var(--tm-burgundy); outline-offset: 4px; }
+@media (hover: hover) {
+  .tm-about-start:hover { background: var(--tm-ink); }
+  .tm-about-email:hover { text-decoration: underline; text-underline-offset: .2em; }
+}
+
+@media (max-width: 700px) {
+  .tm-about {
+    padding-block: max(3.5rem, 6svh) max(1.75rem, 4svh);
+  }
+  .tm-about-spread {
+    grid-template-columns: minmax(0, 1fr);
+    gap: clamp(1.5rem, 4svh, 2.5rem);
+    width: min(100%, 30rem);
+  }
+  .tm-about-print {
+    justify-self: center;
+    width: min(100%, 19rem, 30svh);
+  }
+  .tm-about-print figcaption { margin-top: .65rem; }
+  .tm-about-bio p { margin-top: .65rem; }
+  .tm-about-actions { gap: .25rem 1rem; margin-top: .95rem; }
+}

@@ -8,7 +8,6 @@ export const chapters = [
   { id: 'posters', label: 'Posters' },
   { id: 'process', label: 'Process' },
   { id: 'about', label: 'About' },
-  { id: 'services', label: 'Services' },
 ] as const;
 
 export type ChapterId = (typeof chapters)[number]['id'];
@@ -16,11 +15,12 @@ export type ChapterId = (typeof chapters)[number]['id'];
 interface PortfolioMenuProps {
   activeChapter: ChapterId;
   disabled: boolean;
+  onDarkSurface: boolean;
   onNavigate: (chapter: ChapterId) => void;
   onContact: (trigger: HTMLButtonElement | null) => void;
 }
 
-export function PortfolioMenu({ activeChapter, disabled, onNavigate, onContact }: PortfolioMenuProps) {
+export function PortfolioMenu({ activeChapter, disabled, onDarkSurface, onNavigate, onContact }: PortfolioMenuProps) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -38,6 +38,7 @@ export function PortfolioMenu({ activeChapter, disabled, onNavigate, onContact }
   return (
     <header
       className="tm-portfolio-menu"
+      data-dark-surface={onDarkSurface}
       data-editorial-nav
       inert={disabled}
       onKeyDown={event => {

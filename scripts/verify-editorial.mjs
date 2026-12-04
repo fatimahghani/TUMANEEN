@@ -1083,11 +1083,11 @@ async function checkInquiry(page, width) {
   }
   await dialog.waitFor({state:'hidden'});
 
-  const packaging = page.getByRole('button', {name:'Inquire about Packaging Design'});
-  await packaging.click();
+  await start.click();
   await dialog.waitFor();
-  assert.equal(await form.getByRole('button', {name:'Packaging', exact:true}).getAttribute('aria-pressed'), 'true',
-    'Service inquiries should open with the chosen project type');
+  const packaging = form.getByRole('button', {name:'Packaging', exact:true});
+  await packaging.click();
+  assert.equal(await packaging.getAttribute('aria-pressed'), 'true', 'The About inquiry should accept a project type');
   await email.fill('preview@example.com');
   assert.equal(await form.evaluate(el => el.checkValidity()), true, 'The required inquiry fields should accept valid input');
 
@@ -1127,6 +1127,65 @@ async function checkInquiry(page, width) {
   }
 }
 
+async function checkEnding(page, width) {
+  const about = page.locator('#about');
+  const footer = page.locator('footer.tm-site-footer');
+  assert.equal(await footer.count(), 1, 'Use one site footer');
+  await about.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  const aboutBounds = await about.boundingBox();
+  const height = page.viewportSize().height;
+  assert(Math.abs(aboutBounds.y)<2 && Math.abs(aboutBounds.x)<2 && Math.abs(aboutBounds.width-width)<2 &&
+    aboutBounds.height >= height-1, 'About should fill the viewport on entry: '+JSON.stringify(aboutBounds));
+  const start = await about.getByRole('button', {name:'Start a project', exact:true}).boundingBox();
+  assert(start.y>=0 && start.y+start.height<=height+1, 'About should show its inquiry button in the full-screen composition');
+  assert(await about.evaluate(el => !document.elementFromPoint(innerWidth/2, innerHeight-2)?.closest('footer.tm-site-footer') &&
+    !!(el.compareDocumentPosition(document.querySelector('footer.tm-site-footer')) & Node.DOCUMENT_POSITION_FOLLOWING)),
+    'The footer should follow the full About screen');
+  await page.screenshot({path:`editorial-snapshots/ending-${width}-about.png`});
+
+  await page.evaluate(() => window.scrollTo({top:document.scrollingElement.scrollHeight, behavior:'instant'}));
+  const footerBounds = await footer.boundingBox();
+  assert(Math.abs(footerBounds.y+footerBounds.height-height) < 3 && footerBounds.y < height-1,
+    'The footer should end at the bottom of the document: '+JSON.stringify(footerBounds));
+  const signature = footer.getByRole('img', {name:'TUMANEEN', exact:true});
+  const sign = await signature.boundingBox();
+  assert(sign && sign.x >= -1 && sign.x+sign.width <= width+1 && sign.y >= 0 && sign.y+sign.height <= height+1,
+    'The full footer wordmark should be visible at the end of the page');
+  const ink = await signature.locator('.tm-footer-glyph i').evaluateAll(glyphs => glyphs.map(glyph => ({
+    mask:getComputedStyle(glyph).maskImage,
+    painted:glyph.offsetWidth>0 && glyph.offsetHeight>0 && Number(getComputedStyle(glyph.parentElement).opacity)>0,
+  })));
+  assert(ink.length === 8 && ink.every(glyph => glyph.mask.includes('url(') && glyph.painted),
+    'All eight painted letters should appear with reduced motion');
+  const links = await footer.getByRole('link').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
+  for (const target of ['#project','#about','#home','mailto:naqloonstudio@gmail.com',
+    'https://www.behance.net/fatimahghani','https://www.linkedin.com/in/fatimahghani/','https://www.instagram.com/tumaneen/']) {
+    assert(links.includes(target), 'Missing footer destination '+target);
+  }
+  assert(!links.includes('#services'));
+  await page.screenshot({path:`editorial-snapshots/ending-${width}-footer.png`});
+  if (width === 1440) {
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'pan');
+    await page.evaluate(() => window.scrollTo({top:document.scrollingElement.scrollHeight, behavior:'instant'}));
+    await footer.locator('.tm-footer-reveal').waitFor();
+    assert(await signature.locator('.tm-footer-glyph').first().evaluate(el => getComputedStyle(el).animationName !== 'none'),
+      'The desktop signature should reveal its letters on arrival');
+    await signature.hover();
+    assert(await signature.locator('.tm-footer-glyph').evaluateAll(letters =>
+      letters.some(el => parseFloat(el.style.getPropertyValue('--lift')) < 0)),
+      'Hovering the desktop signature should lift the nearby ink');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'native');
+  }
+  await footer.locator('a[href="#project"]').first().click();
+  await page.waitForFunction(() => Math.abs(document.getElementById('project').getBoundingClientRect().top) < 2);
+  const up = footer.getByRole('link', {name:/back to top/i});
+  assert.equal(await up.getAttribute('href'), '#home');
+  await up.click();
+  await page.waitForFunction(() => window.scrollY < 2);
+}
+
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -1143,7 +1202,7 @@ async function checkChapters(page, width) {
   });
   assert.equal(surface.color, paper, 'The cover should establish the warm paper color at '+width+'px: '+JSON.stringify(surface));
   assert(surface.grain.includes('data:image/svg+xml'), 'The paper should have a fine printed grain');
-  const chapters = ['project', 'posters', 'process', 'about', 'services'];
+  const chapters = ['project', 'posters', 'process', 'about'];
   const orbitSources = new Set();
   const menu = page.getByRole('button', {name:'Open navigation', exact:true});
   const initialMenu = await menu.boundingBox();
@@ -1181,8 +1240,6 @@ async function checkChapters(page, width) {
         const a = tone(surface), b = tone(foreground, surface);
         return (Math.max(a,b) + .05) / (Math.min(a,b) + .05);
       };
-      const selectedService = el.querySelector('.tm-service-card[data-selected="true"]');
-      const serviceSummary = selectedService?.querySelector('.tm-service-summary');
       const backgroundLayer = el.id === 'project' ? el.querySelector('.tm-hung-shell') : el;
       const orbitStyle = getComputedStyle(backgroundLayer, '::before');
       const headings = [...el.querySelectorAll('h2,h3')].filter(title => title.getClientRects().length);
@@ -1191,7 +1248,6 @@ async function checkChapters(page, width) {
         titleSize:parseFloat(getComputedStyle(heading).fontSize),
         h2Count:headings.filter(title => title.tagName === 'H2').length,
         largestHeading:Math.max(...headings.map(title => parseFloat(getComputedStyle(title).fontSize))),
-        summaryContrast:serviceSummary ? contrast(getComputedStyle(serviceSummary).color, getComputedStyle(selectedService).backgroundColor) : null,
         orbitImage:orbitStyle.backgroundImage, orbitVisible:orbitStyle.content !== 'none' && Number(orbitStyle.opacity) > 0,
         orbitEvents:orbitStyle.pointerEvents,
         left: bounds.left, right: bounds.right, overflow: document.documentElement.scrollWidth - innerWidth};
@@ -1202,7 +1258,6 @@ async function checkChapters(page, width) {
       id + ' heading sizes should be readable and restrained: ' + JSON.stringify(presentation));
     assert(presentation.font.includes('Bodoni Moda'), id + ' chapter typography');
     assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
-    if (id === 'services') assert(presentation.summaryContrast >= 4.5, 'The selected service description must be readable');
     if (id === 'project') {
       assert(!presentation.orbitVisible && presentation.orbitImage === 'none',
         'Projects should use plain paper without the circular galaxy image');
@@ -1233,9 +1288,10 @@ async function checkChapters(page, width) {
   assert(staticSteps.every((step, i) => step.paragraphs === 1 && step.bottom > step.top &&
     (i === 0 || step.top >= staticSteps[i-1].bottom-1)), 'Reduced motion should present all five complete steps in reading order');
   assert.equal(await page.locator('#about p').count(), 1, 'The designer bio should be one paragraph');
-  assert.equal(await page.locator('.tm-service-card .tm-service-summary').count(), 4,
-    'Each design service should have a single summary');
+  assert.equal(await page.locator('#services, [data-editorial-services], .tm-service-card').count(), 0,
+    'Remove the separate Services chapter and its cards');
 
+  await checkEnding(page, width);
   await checkInquiry(page, width);
 
   const posterCards = page.locator('#posters .tm-poster-card');
@@ -1470,15 +1526,16 @@ try {
     await page.keyboard.press('Enter');
     const nav = page.getByRole('navigation',{name:'Portfolio navigation',exact:true});
     assert(await nav.isVisible(),'Navigation failed');
+    assert.equal(await nav.getByRole('link', {name:'Services', exact:true}).count(), 0);
     assert(await nav.evaluate(el => el.contains(document.activeElement)), 'Open navigation should receive keyboard focus');
     assert(await nav.getByRole('link').first().evaluate(cursorOf) !== 'none', 'Keep link cursors in the open menu');
     assert(await page.locator('.tm-explorer-menu-scrim').evaluate(cursorOf) !== 'none', 'Keep a native cursor on the open menu scrim');
     await page.keyboard.press('Escape');
     assert(await menu.evaluate(el => document.activeElement === el), 'Escape should return focus to the menu toggle');
     assert.equal(await page.locator('.tm-explorer-nav').count(),0,'Escape failed');
-    const chapterIds = ['home','project','posters','process','about','services'];
+    const chapterIds = ['home','project','posters','process','about'];
     const renderedChapters = await page.locator(chapterIds.map(id => '#'+id).join(',')).evaluateAll(nodes => nodes.map(el => el.id));
-    assert.deepEqual(renderedChapters, chapterIds, 'Projects should follow the cover, then posters and process');
+    assert.deepEqual(renderedChapters, chapterIds, 'The cover should lead into Projects, Posters, Process and About');
     const posterSources = await page.locator('#posters .tm-poster-card img').evaluateAll(images => images.map(image => image.src));
     assert.equal(posterSources.length, 8, 'Render all eight poster cards');
     assert.equal(new Set(posterSources).size, 8, 'Each card should feature a different original poster');

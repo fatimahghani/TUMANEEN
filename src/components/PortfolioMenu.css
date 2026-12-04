@@ -17,6 +17,7 @@
   color: var(--tm-burgundy);
   cursor: pointer;
 }
+.tm-portfolio-menu[data-dark-surface="true"] .tm-explorer-menu-button { color: var(--tm-ivory); }
 .tm-explorer-menu-button svg {
   filter: drop-shadow(0 0 1px var(--tm-ivory));
 }
