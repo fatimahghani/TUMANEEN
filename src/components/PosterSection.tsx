@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, ArrowUpRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { usePosterTrack } from './usePosterTrack';
 import './PosterSection.css';
 
 export interface LensBloomPosterCard {
@@ -12,29 +13,9 @@ export interface LensBloomPosterCard {
   aspect: number;
 }
 
-/**
- * Curated by Color Spectrum & Thematic Progression:
- * I.   Warm Parchment, Terracotta & Olive (Mixed-Media Manifesto Collage)
- * II.  Warm Sepia Ochre & Coral Crimson (Urdu Cultural Identity — Shanakht)
- * III. Chartreuse Gold & Deep Indigo (Urdu Poetic Halftone — Wajood)
- * IV.  Chartreuse Yellow & Cerulean Blue (Urdu Calligraphic Ritual — Chai)
- * V.   Tropical Teal-Cyan & Sunshine Yellow (Music & Event Poster — Chill & Mix)
- * VI.  Sunset Gold, Violet & Neon Indigo (Synthwave Vector Illustration — Retro Horizon)
- * VII. Luminous Cobalt & Royal Midnight Blue (Editorial Portrait — Tehreem)
- * VIII. Deep Midnight Noir & Kinetic Typography (Conceptual Print — Reality Vol. 01)
- */
 const BASE_URL = import.meta.env.BASE_URL;
 
 export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
-  {
-    src: `${BASE_URL}assets/aistudio/Trying_New_Things__A_Designer_s_Collage_a361d455.jpg`,
-    roman: 'I',
-    name: 'Trying New Things',
-    project: 'Mixed Media · Designer Manifesto',
-    description:
-      'Tactile torn-paper collage, archival photography, and botanical specimens exploring identity and visual stories.',
-    aspect: 0.8,
-  },
   {
     src: `${BASE_URL}assets/aistudio/shnakht_449796d0.jpg`,
     roman: 'II',
@@ -42,7 +23,7 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
     project: 'Cultural Identity · Urdu Typography',
     description:
       '“The address changed, not the identity” — neo-futurist character study set in the historic streets of Androon Lahore.',
-    aspect: 0.71,
+    aspect: 0.707,
   },
   {
     src: `${BASE_URL}assets/aistudio/wajood_ac0f25c9.jpg`,
@@ -51,7 +32,7 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
     project: 'Poetic Editorial · Halftone Print',
     description:
       'Duotone indigo and chartreuse halftone composition meditating on presence, dignity, depth, and selfhood.',
-    aspect: 0.71,
+    aspect: 0.706,
   },
   {
     src: `${BASE_URL}assets/aistudio/chai..._7ec612bc.jpg`,
@@ -60,7 +41,16 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
     project: 'Cultural Ritual · Calligraphic Poster',
     description:
       'Expressive Urdu lettering woven around a shared cup of tea—celebrating warmth, conversation, and memory.',
-    aspect: 0.71,
+    aspect: 0.707,
+  },
+  {
+    src: `${BASE_URL}assets/aistudio/birthday_eeadee85.jpg`,
+    roman: 'VII',
+    name: 'Tehreem · 03 March',
+    project: 'Editorial Portrait · Archway Print',
+    description:
+      'Luminous cobalt archway framing an intimate editorial portrait paired with heartfelt typographic blessings.',
+    aspect: 0.8,
   },
   {
     src: `${BASE_URL}assets/aistudio/chill_and_mix_d3fa2d26.jpg`,
@@ -81,128 +71,35 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
     aspect: 1.0,
   },
   {
-    src: `${BASE_URL}assets/aistudio/birthday_eeadee85.jpg`,
-    roman: 'VII',
-    name: 'Tehreem · 03 March',
-    project: 'Editorial Portrait · Archway Print',
-    description:
-      'Luminous cobalt archway framing an intimate editorial portrait paired with heartfelt typographic blessings.',
-    aspect: 0.8,
-  },
-  {
     src: `${BASE_URL}assets/aistudio/Group_6cd15385.jpg`,
     roman: 'VIII',
     name: 'Reality · Vol. 01',
     project: 'Kinetic Typography · Conceptual Poster',
     description:
       '“Nothing is quite what it seems” — atmospheric motion blur and repeating typographic echoes in deep noir.',
-    aspect: 0.75,
-  },
-];
-
-type ExhibitVariant = 'archival' | 'calligraphy' | 'moodboard' | 'geometry' | 'triptych' | 'collage';
-
-type MuseumExhibit = {
-  number: string;
-  name: string;
-  descriptor: string;
-  variant: ExhibitVariant;
-  primary: LensBloomPosterCard;
-  companions: LensBloomPosterCard[];
-};
-
-const posterNamed = (name: string): LensBloomPosterCard => {
-  const poster = LENS_BLOOM_POSTERS.find((item) => item.name.startsWith(name));
-  if (!poster) throw new Error('Missing original TUMANEEN poster: ' + name);
-  return poster;
-};
-
-// Six installations of the existing eight authentic posters. Process-style
-// scraps are decorative crops of those originals, not invented portfolio works.
-const MUSEUM_EXHIBITS: MuseumExhibit[] = [
-  {
-    number: '01',
-    name: 'Shanakht',
-    descriptor: 'Identity / visual memory',
-    variant: 'archival',
-    primary: posterNamed('Shanakht'),
-    companions: [],
+    aspect: 0.759,
   },
   {
-    number: '02',
-    name: 'Wajood',
-    descriptor: 'Urdu form / presence',
-    variant: 'calligraphy',
-    primary: posterNamed('Wajood'),
-    companions: [],
-  },
-  {
-    number: '03',
-    name: 'Chai',
-    descriptor: 'Ritual / typographic culture',
-    variant: 'moodboard',
-    primary: posterNamed('Chai'),
-    companions: [],
-  },
-  {
-    number: '04',
-    name: 'Tehreem',
-    descriptor: 'Editorial portrait / print',
-    variant: 'geometry',
-    primary: posterNamed('Tehreem'),
-    companions: [],
-  },
-  {
-    number: '05',
-    name: 'Color & Motion',
-    descriptor: 'Three experiments in image-making',
-    variant: 'triptych',
-    primary: posterNamed('Chill & Mix'),
-    companions: [posterNamed('Retro Horizon'), posterNamed('Reality')],
-  },
-  {
-    number: '06',
+    src: `${BASE_URL}assets/aistudio/Trying_New_Things__A_Designer_s_Collage_a361d455.jpg`,
+    roman: 'I',
     name: 'Trying New Things',
-    descriptor: 'Collage / visual diary',
-    variant: 'collage',
-    primary: posterNamed('Trying New Things'),
-    companions: [],
+    project: 'Mixed Media · Designer Manifesto',
+    description:
+      'Tactile torn-paper collage, archival photography, and botanical specimens exploring identity and visual stories.',
+    aspect: 0.8,
   },
 ];
-
-const ExhibitClip: React.FC<{ twin?: boolean; small?: boolean }> = ({ twin = true, small = false }) => (
-  <span className={'tm-ma-clip-set' + (small ? ' tm-ma-clip-set--small' : '')} aria-hidden="true">
-    <span className="tm-ma-clip-anchor tm-ma-clip-anchor--left">
-      <span className="tm-ma-clip-wire" />
-      <span className="tm-ma-clip-metal" />
-    </span>
-    {twin && (
-      <span className="tm-ma-clip-anchor tm-ma-clip-anchor--right">
-        <span className="tm-ma-clip-wire" />
-        <span className="tm-ma-clip-metal" />
-      </span>
-    )}
-  </span>
-);
-
-// One small companion study for three key prints, not a second collage wall.
-const StudyDecoration: React.FC<{ poster: LensBloomPosterCard }> = ({ poster }) => (
-  <div className="tm-ma-study-group" aria-hidden="true">
-    <div className="tm-ma-study-sheet">
-      <img src={poster.src} alt="" loading="lazy" decoding="async" />
-    </div>
-  </div>
-);
 
 export const PosterSection: React.FC = () => {
   const [activePoster, setActivePoster] = useState<LensBloomPosterCard | null>(null);
+  const { archiveRef, stageRef, trackRef, currentIndex } = usePosterTrack();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const modalOpen = activePoster !== null;
 
-  const openPoster = (poster: LensBloomPosterCard) => {
-    triggerRef.current = document.activeElement as HTMLElement | null;
+  const openPoster = (poster: LensBloomPosterCard, button: HTMLButtonElement) => {
+    triggerRef.current = button;
     setActivePoster(poster);
   };
 
@@ -237,7 +134,7 @@ export const PosterSection: React.FC = () => {
     return () => {
       window.removeEventListener('keydown', onKeyboard);
       document.body.style.overflow = oldOverflow;
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
     };
   }, [modalOpen]);
 
@@ -257,65 +154,29 @@ export const PosterSection: React.FC = () => {
   };
 
   return (
-    <section id="posters" data-museum-posters="" className="tm-ma-museum" aria-labelledby="tm-ma-title">
-      <div className="tm-ma-content">
-        <header className="tm-ma-running-head">
-          <div className="tm-ma-running-heading">
-            <h2 id="tm-ma-title">Poster archive</h2>
-          </div>
+    <section id="posters" ref={archiveRef} className="tm-poster-archive" aria-labelledby="tm-ma-title">
+      <div ref={stageRef} className="tm-poster-stage">
+        <header className="tm-poster-heading">
+          <h2 id="tm-ma-title">Poster archive</h2>
+          <span className="tm-poster-count" aria-hidden="true">
+            {String(currentIndex + 1).padStart(2, '0')} / {String(LENS_BLOOM_POSTERS.length).padStart(2, '0')}
+          </span>
         </header>
-
-        <div className="tm-ma-exhibition" aria-label="Six poster exhibits on an archival museum wall">
-          {MUSEUM_EXHIBITS.map((exhibit) => (
-            <article
-              key={exhibit.number}
-              className={'tm-ma-exhibit tm-ma-exhibit--' + exhibit.number + ' tm-ma-exhibit--' + exhibit.variant}
-              data-exhibit-number={exhibit.number}
-              data-exhibit-name={exhibit.name}
+        <div ref={trackRef} className="tm-poster-track">
+          {LENS_BLOOM_POSTERS.map((poster) => (
+            <button
+              key={poster.src}
+              className="tm-poster-card"
+              type="button"
+              aria-label={'View ' + poster.name + ' poster'}
+              aria-haspopup="dialog"
+              onClick={(event) => openPoster(poster, event.currentTarget)}
             >
-              <span className="tm-ma-number-plaque" aria-hidden="true">{exhibit.number}</span>
-              <div className="tm-ma-stage">
-                <div className="tm-ma-primary">
-                  <ExhibitClip small={exhibit.variant === 'triptych'} />
-                  <button
-                    type="button"
-                    className="tm-ma-primary-paper"
-                    onClick={() => openPoster(exhibit.primary)}
-                    aria-label={'View ' + exhibit.primary.name + ' poster'}
-                  >
-                    <img src={exhibit.primary.src} alt={exhibit.primary.name + ' original poster'} loading="lazy" decoding="async" />
-                    <span className="tm-ma-open-arrow" aria-hidden="true"><ArrowUpRight size={18} strokeWidth={1.5} /></span>
-                  </button>
-                </div>
-
-                {exhibit.variant === 'triptych' ? (
-                  exhibit.companions.map((poster, i) => (
-                    <div className={'tm-ma-secondary tm-ma-secondary--' + (i + 1)} key={poster.src}>
-                      <ExhibitClip twin={false} small />
-                      <button
-                        type="button"
-                        className="tm-ma-secondary-paper"
-                        onClick={() => openPoster(poster)}
-                        aria-label={'View ' + poster.name + ' poster'}
-                      >
-                        <img src={poster.src} alt={poster.name + ' original poster'} loading="lazy" decoding="async" />
-                      </button>
-                    </div>
-                  ))
-                ) : ['archival', 'calligraphy', 'moodboard'].includes(exhibit.variant) ? (
-                  <StudyDecoration poster={exhibit.primary} />
-                ) : null}
-              </div>
-              <div className="tm-ma-exhibit-caption">
-                <button type="button" onClick={() => openPoster(exhibit.primary)}>
-                  {exhibit.name} <ArrowUpRight size={13} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-                <span>{exhibit.descriptor}</span>
-              </div>
-            </article>
+              <img src={poster.src} alt="" width={Math.round(1000 * poster.aspect)} height={1000} />
+              <span className="tm-poster-title">{poster.name}</span>
+            </button>
           ))}
         </div>
-
       </div>
 
       {activePoster && createPortal(

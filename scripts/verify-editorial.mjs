@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -261,7 +262,7 @@ async function swipe(session, from, to) {
 
 // Use the measured scene and cover to seek through the first screen of scroll.
 async function seekHeroScroll(page, fraction) {
-  await page.locator('.tm-exit-sequence').evaluate(async (scene, progress) => {
+  await page.locator('.tm-camera-sequence').evaluate(async (scene, progress) => {
     const destination = () => Math.round(scene.getBoundingClientRect().top + scrollY +
       scene.querySelector('#home').offsetHeight * progress);
     let target = destination(), stable = 0;
@@ -425,7 +426,7 @@ async function seekProjectGallery(section, fraction) {
   const state = await section.evaluate(async (el, progress) => {
     const track = el.querySelector('.tm-hung-strip');
     const first = el.querySelector('.tm-hung-paper');
-    const scene = el.closest('.tm-exit-sequence');
+    const scene = el.closest('.tm-camera-sequence');
     const home = scene.querySelector('#home');
     const sample = () => {
       const start = scene.getBoundingClientRect().top + scrollY + home.offsetHeight;
@@ -585,64 +586,33 @@ async function checkProjectGallery(page, width) {
       });
     }
   }
-  // At the end of the stack, the complete last card and its index leave sideways together.
+  // From the final project the page should travel straight down into Posters, then retrace the same path.
   const height = page.viewportSize().height;
-  const exitStart = await page.evaluate(() => scrollY);
-  let lastFrame, settled;
-  const exitStops = [
-    ['end', 0], ['middle', .5], ['settled', .8], ['arrival', 1],
-    ['continued', 1.15], ['reverse-arrival', .9], ['reverse', 0],
-  ];
-  for (const [name,progress] of exitStops) {
+  const endOfProjects = await page.evaluate(() => scrollY);
+  for (const [name, progress] of [['end', 0], ['middle', .5], ['arrival', 1], ['reverse', .5]]) {
     const frame = await section.evaluate(async (el, top) => {
       window.scrollTo({top, behavior:'instant'});
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const rect = node => node.getBoundingClientRect().toJSON();
-      const archive = document.querySelector('#posters');
-      const exhibits = [...archive.querySelectorAll('.tm-ma-exhibit')];
-      const firstRow = exhibits.filter(exhibit => Math.abs(rect(exhibit).top-rect(exhibits[0]).top) < 2);
-      return {project:rect(el), poster:rect(archive), heading:rect(archive.querySelector('h2')), scrollY,
-        art:firstRow.map(exhibit => rect(exhibit.querySelector('.tm-ma-primary-paper'))),
-        captions:firstRow.map(exhibit => rect(exhibit.querySelector('.tm-ma-exhibit-caption'))),
-        nextRow:rect(exhibits[firstRow.length]),
+      return {
+        project:rect(el), poster:rect(document.querySelector('#posters')),
         card:rect(el.querySelector('.tm-hung-study:last-child .tm-hung-paper')),
-        index:rect(el.querySelector('.tm-hung-footer button')), overflow:document.documentElement.scrollWidth-innerWidth};
-    }, exitStart + progress * height);
+        index:rect(el.querySelector('.tm-hung-footer button')),
+        overflow:document.documentElement.scrollWidth-innerWidth,
+      };
+    }, endOfProjects + progress * height);
+    assert(Math.abs(frame.project.left) < 2 && Math.abs(frame.poster.left) < 2 &&
+      Math.abs(frame.poster.right-width) < 2 && frame.overflow <= 2,
+      'Projects and Posters should stay aligned with the viewport throughout the vertical handoff');
+    assert(Math.abs(frame.project.bottom-frame.poster.top) < 2 &&
+      Math.abs(frame.poster.top-height*(1-progress)) < 2,
+      'The poster section should follow immediately beneath the final project in both directions: ' +
+      JSON.stringify(frame));
     if (progress === 0) {
-      assert(Math.abs(frame.project.left) < 2 && frame.card.top >= -1 && frame.card.bottom <= frame.index.top+1 &&
-        frame.index.bottom <= height+1 && Math.abs(frame.poster.left-width) < 2,
-        'Projects should finish with the entire last cover and index on screen before Posters enters: ' + JSON.stringify(frame));
-      if (!lastFrame) lastFrame = frame;
+      assert(frame.card.top >= -1 && frame.card.bottom <= frame.index.top+1 && frame.index.bottom <= height+1,
+        'The entire last project cover and index should be visible before the poster section enters');
     }
-    if (progress <= 1) {
-      assert(Math.abs(frame.project.right-frame.poster.left) < 2 && Math.abs(frame.poster.top) < 2 &&
-        Math.abs(frame.card.top-lastFrame.card.top) < 2 && Math.abs(frame.index.top-lastFrame.index.top) < 2,
-        'The final project and entering Posters panel should share a level horizontal transition in both directions');
-    }
-    if (progress === .5) assert(frame.poster.left > width*.15 && frame.poster.left < width*.85,
-      'Scrolling past the last project should bring Posters in from the right');
-    if (progress >= .8 && progress <= 1) {
-      assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.right-width) < 2 &&
-        Math.abs(frame.poster.top) < 2 && frame.project.right <= 2,
-        'The entire viewport should belong to Posters before vertical scrolling resumes');
-      const visible = box => box.width > 0 && box.height > 0 &&
-        box.left >= -1 && box.right <= width+1 && box.top >= -1 && box.bottom <= height+1;
-      assert(frame.art.length === (width <= 690 ? 1 : width <= 1160 ? 2 : 3) &&
-        [frame.heading, ...frame.art, ...frame.captions].every(visible) && frame.nextRow.top >= height-1,
-        'The archive heading, first row of artwork and captions should fit together above the next row: ' +
-          JSON.stringify({heading:frame.heading, art:frame.art, captions:frame.captions, nextTop:frame.nextRow.top}));
-      if (!settled) settled = frame;
-      else {
-        assert(Math.abs(frame.scrollY-settled.scrollY) > 25 && ['left','top'].every(key =>
-          Math.abs(frame.art[0][key]-settled.art[0][key]) < 2),
-          'The archive should hold the same full screen through additional scroll and on the return from the gallery');
-      }
-    }
-    if (progress > 1) assert(Math.abs(frame.poster.left) < 2 && Math.abs(frame.poster.top+(progress-1)*height) < 2 &&
-      Math.abs(frame.art[0].top+frame.scrollY-settled.art[0].top-(exitStart+height)) < 2,
-      'Further scrolling should carry the archive and its art upward together from the settled screen');
-    assert(frame.overflow <= 2, 'The Projects exit must fit the viewport');
-    if (['end','middle','settled','arrival','continued'].includes(name)) {
+    if (name !== 'reverse') {
       await page.screenshot({path:`editorial-snapshots/project-exit-${width}-${name}.png`, animations:'disabled'});
     }
   }
@@ -650,7 +620,7 @@ async function checkProjectGallery(page, width) {
   await footerButton.focus({preventScroll:true});
   await page.keyboard.press('Tab');
   await page.waitForFunction(() => {
-    const button = document.querySelector('#posters .tm-ma-primary-paper');
+    const button = document.querySelector('#posters .tm-poster-card');
     const rect = button.getBoundingClientRect();
     return button === document.activeElement && button.contains(document.elementFromPoint(rect.left+rect.width/2, rect.top+rect.height/2));
   });
@@ -712,7 +682,7 @@ async function checkProjectGallery(page, width) {
   await checkGalleryFocus(indexButton);
 }
 
-// A native downward gesture should pan at each boundary and scroll the cards vertically between them.
+// A native downward gesture should pan from Home to Projects, then continue vertically into Posters.
 async function checkProjectScrollInput(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
   const section = page.locator('#project[data-gallery-mode="vertical"]');
@@ -731,15 +701,16 @@ async function checkProjectScrollInput(page, width) {
   const startProbe = phase => page.evaluate(phase => {
     const home = document.querySelector('#home');
     const projects = document.querySelector('#project');
-    const scene = projects.closest('.tm-exit-sequence');
+    const scene = projects.closest('.tm-camera-sequence');
     const projectStart = scene.getBoundingClientRect().top + scrollY + home.offsetHeight;
     const panels = {
       opening: [home, projects],
       gallery: [projects, projects.querySelector('.tm-hung-paper')],
       exit: [projects, document.querySelector('#posters')],
+      posters: [document.querySelector('.tm-poster-stage'), document.querySelector('.tm-poster-track')],
     };
     const [first, next] = panels[phase];
-    const end = phase === 'opening' ? projectStart : projectStart + projects.offsetHeight;
+    const end = phase === 'opening' ? projectStart : phase === 'posters' ? Infinity : projectStart + projects.offsetHeight;
     const probe = window.cameraMotionProbe = {end, samples:[], frame:0};
     const record = () => {
       const a = first.getBoundingClientRect(), b = next.getBoundingClientRect();
@@ -758,25 +729,22 @@ async function checkProjectScrollInput(page, width) {
     } while (still < 8 && performance.now() < deadline);
     if (still < 8) throw new Error('The vertical scroll gesture did not settle');
   });
-  for (const phase of ['opening','gallery','exit']) {
+  for (const phase of ['opening','gallery','exit','posters']) {
     if (phase === 'opening') await seekHeroScroll(page, .1);
-    else await seekProjectGallery(section, phase === 'gallery' ? .1 : 1);
+    else if (phase === 'posters') {
+      await page.locator('#posters').evaluate(async el => {
+        const travel = el.offsetHeight-el.querySelector('.tm-poster-stage').offsetHeight;
+        window.scrollTo({top:scrollY+el.getBoundingClientRect().top+travel*.25, behavior:'instant'});
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+    } else await seekProjectGallery(section, phase === 'gallery' ? .1 : 1);
     await startProbe(phase);
     await gesture();
     await page.waitForFunction(() => {
       const samples = window.cameraMotionProbe.samples;
       return samples.some(sample => sample.scrollY - samples[0].scrollY > 20);
     });
-    if (phase === 'exit') {
-      // Even a short gesture that stops between chapters should finish the pan.
-      await page.waitForFunction(() => Math.abs(document.querySelector('#posters').getBoundingClientRect().left) < 2);
-    }
     await settle();
-    if (phase === 'exit' && width === 1440) {
-      const poster = await page.locator('#posters').boundingBox();
-      assert(Math.abs(poster.x) < 2 && Math.abs(poster.y) < 2,
-        'A single modest wheel gesture into the transition should land on the complete archive screen');
-    }
     const samples = await page.evaluate(() => {
       const probe = window.cameraMotionProbe;
       cancelAnimationFrame(probe.frame);
@@ -786,11 +754,15 @@ async function checkProjectScrollInput(page, width) {
     const first = samples[0];
     assert(samples.length >= 2 && samples.some(sample => sample.scrollY-first.scrollY > 20),
       phase + ' should capture downward wheel or touch input');
-    if (phase === 'gallery') {
+    if (phase === 'posters') {
+      assert(samples.some(sample => sample.nextLeft < first.nextLeft-10) &&
+        samples.every(sample => Math.abs(sample.firstTop-first.firstTop) < 2),
+        'Vertical input should carry the poster cards sideways inside the pinned stage');
+    } else if (phase !== 'opening') {
       for (const sample of samples) {
         assert(['first','next'].every(item => Math.abs(sample[item+'Left']-first[item+'Left']) < 1.1 &&
           Math.abs(sample[item+'Top']+sample.scrollY-first[item+'Top']-first.scrollY) < 1.1),
-          'The gallery should scroll vertically between the two transitions: ' + JSON.stringify(sample));
+          phase + ' should move vertically with the page: ' + JSON.stringify(sample));
       }
     } else {
       assert(samples.some(sample => sample.nextLeft < first.nextLeft-20),
@@ -800,24 +772,143 @@ async function checkProjectScrollInput(page, width) {
         phase + ' should keep both panels on a level horizontal line during the gesture');
     }
   }
-  if (width === 1440) {
-    await seekProjectGallery(section, 1);
-    const exitStart = await page.evaluate(() => scrollY);
-    await page.evaluate(y => window.scrollTo({top:y, behavior:'instant'}), exitStart + height * .5);
-    await page.waitForFunction(() => {
-      const left = document.querySelector('#posters').getBoundingClientRect().left;
-      return left > 2 && left < innerWidth - 2;
+}
+
+async function checkPosterDeck(page, width) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const archive = page.locator('#posters');
+  await Promise.all([
+    page.locator('.tm-camera-sequence[data-camera-mode="pan"]').waitFor(),
+    page.locator('#posters[data-layout="moving"]').waitFor(),
+  ]);
+  const seek = fraction => archive.evaluate(async (section, fraction) => {
+    const stage = section.querySelector('.tm-poster-stage');
+    const destination = () => Math.round(scrollY + section.getBoundingClientRect().top +
+      (section.offsetHeight - stage.offsetHeight)*fraction);
+    let target = destination();
+    let settled = 0;
+    const deadline = performance.now()+5000;
+    window.scrollTo({top:target, behavior:'instant'});
+    while (settled < 4 && performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const next = destination();
+      if (Math.abs(next-target) > 1 || Math.abs(scrollY-next) > 1) {
+        target = next;
+        settled = 0;
+        window.scrollTo({top:target, behavior:'instant'});
+      } else settled++;
+    }
+    if (settled < 4) throw new Error(`Poster deck failed to settle at ${fraction}: target=${target} scrollY=${scrollY}`);
+  }, fraction);
+  const read = () => archive.evaluate(section => {
+    const stage = section.querySelector('.tm-poster-stage');
+    const cards = Array.from(section.querySelectorAll('.tm-poster-card'), card => {
+      const style = getComputedStyle(card);
+      const transform = new DOMMatrixReadOnly(style.transform === 'none' ? undefined : style.transform);
+      const angle = Math.atan2(transform.b, transform.a)*180/Math.PI + (parseFloat(style.rotate) || 0);
+      const rect = card.getBoundingClientRect();
+      return {center:rect.left+rect.width/2, top:rect.top, bottom:rect.bottom, angle};
     });
-    await page.mouse.wheel(0, -120);
-    await page.waitForFunction(y => Math.abs(scrollY-y) < 2 &&
-      Math.abs(document.querySelector('#project').getBoundingClientRect().left) < 2, exitStart);
+    const stageRect = stage.getBoundingClientRect();
+    return {cards, stageTop:stageRect.top, stageWidth:stageRect.width, stageCenter:stageRect.left+stageRect.width/2,
+      sectionTop:section.getBoundingClientRect().top, scrollY, trackLeft:section.querySelector('.tm-poster-track').getBoundingClientRect().left,
+      overflow:document.documentElement.scrollWidth-innerWidth};
+  });
+  const {height} = page.viewportSize();
+  const frames = [];
+  for (const [name, progress] of [['first',0],['turn',.07],['middle',.5],['last',1],['return',.5]]) {
+    await seek(progress);
+    const frame = await read();
+    frames.push(frame);
+    assert(Math.abs(frame.stageTop) < 2 && frame.overflow <= 2, 'The poster stage should pin inside a vertical page');
+    if (name !== 'return') await page.screenshot({path:`editorial-snapshots/poster-deck-${width}-${name}.png`});
+  }
+  const [first, turning, middle, last, reverse] = frames;
+  for (const [name, frame, card] of [['first',first,first.cards[0]],['last',last,last.cards.at(-1)]]) {
+    const {stageWidth, stageCenter, stageTop, sectionTop, scrollY, trackLeft} = frame;
+    assert(Math.abs(stageWidth-width) < 2 && Math.abs(card.center-stageCenter) < 4 && card.top >= -1 && card.bottom <= height+1,
+      'The complete ' + name + ' print should be centered on arrival: ' +
+      JSON.stringify({width,height,stageWidth,stageCenter,stageTop,sectionTop,scrollY,trackLeft,card}));
+  }
+  assert(first.trackLeft > turning.trackLeft+10 && turning.trackLeft > middle.trackLeft+10 && middle.trackLeft > last.trackLeft+10,
+    'Vertical scroll should carry the poster track horizontally across the stage');
+  assert(Math.abs(turning.cards[0].angle-first.cards[0].angle) > 1 && Math.abs(first.cards[0].angle) < 1 &&
+    Math.abs(last.cards.at(-1).angle) < 1, 'Posters should tilt as they pass through the centered viewing position');
+  assert(Math.abs(middle.trackLeft-reverse.trackLeft) < 2 && middle.cards.every((card, i) =>
+    Math.abs(card.center-reverse.cards[i].center) < 2 && Math.abs(card.angle-reverse.cards[i].angle) < .3),
+    'Scrolling back should retrace the same poster positions and angles');
+
+  const insideHold = await archive.evaluate(section =>
+    32 / (section.offsetHeight-section.querySelector('.tm-poster-stage').offsetHeight));
+  for (const [progress, resting, index] of [[insideHold,first,0],[1-insideHold,last,last.cards.length-1]]) {
+    await seek(progress);
+    const within = await read();
+    assert(Math.abs(within.trackLeft-resting.trackLeft) < 2 &&
+      Math.abs(within.cards[index].center-resting.cards[index].center) < 2 &&
+      Math.abs(within.cards[index].angle-resting.cards[index].angle) < .3,
+      'Each end of the archive should briefly hold the full, upright poster');
+  }
+  await seek(0);
+  await page.locator('#project .tm-hung-footer button').focus({preventScroll:true});
+  const buttons = archive.locator('.tm-poster-card');
+  const centeredStops = [];
+  for (let index = 0; index < await buttons.count(); index++) {
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(index => {
+      const card = document.querySelectorAll('.tm-poster-card')[index];
+      const rect = card.getBoundingClientRect();
+      return document.activeElement === card && Math.abs(rect.left+rect.width/2-innerWidth/2) < 4 &&
+        card.contains(document.elementFromPoint(rect.left+rect.width/2, rect.top+rect.height/2));
+    }, index);
+    if (index < 2) centeredStops.push(await archive.evaluate(section =>
+      -section.getBoundingClientRect().top / (section.offsetHeight-section.querySelector('.tm-poster-stage').offsetHeight)));
+  }
+  const finalCard = buttons.last();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.locator('.tm-ma-viewer-picture img').getAttribute('src'),
+    await finalCard.locator('img').getAttribute('src'), 'Keyboard should open the last featured print');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({state:'hidden'});
+  assert(await finalCard.evaluate(card => card === document.activeElement), 'Restore focus to the featured print');
+  await seek(1);
+  await page.evaluate(() => scrollBy({top:120, behavior:'instant'}));
+  await page.waitForFunction(() => document.querySelector('.tm-poster-stage').getBoundingClientRect().top < -90);
+  assert(await page.locator('#process').evaluate(section => section.getBoundingClientRect().top < innerHeight &&
+    section.getBoundingClientRect().top > innerHeight-155), 'Finishing the last card should scroll directly into Process');
+
+  // Use the same responsive-screenshot artifact for a short, looping review of the first two cards.
+  if (width === 1440 && spawnSync('ffmpeg', ['-version'], {stdio:'ignore'}).status === 0) {
+    const images = [];
+    for (let i = 0; i <= 24; i++) {
+      await seek(centeredStops[0]+(centeredStops[1]-centeredStops[0])*i/24);
+      images.push(await page.screenshot({type:'jpeg',quality:75}));
+    }
+    const capture = spawnSync('ffmpeg', ['-hide_banner','-loglevel','error','-y','-framerate','12',
+      '-f','image2pipe','-c:v','mjpeg','-i','pipe:0','-vf','scale=768:-2','-threads','1','-plays','0',
+      '-f','apng','editorial-snapshots/poster-deck-motion.png'], {input:Buffer.concat(images)});
+    if (capture.status !== 0) console.warn('Poster motion preview:', capture.stderr?.toString());
+  }
+  if (width === 375) {
+    await page.setViewportSize({width:812,height:375});
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tm-poster-track')).display === 'grid');
+    assert(await archive.locator('.tm-poster-card').evaluateAll(cards => cards.every(card =>
+      getComputedStyle(card).transform === 'none' && card.getBoundingClientRect().right <= innerWidth+1)),
+      'Short landscape screens should use the readable, untransformed grid');
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'pan' &&
+      document.querySelector('#posters').dataset.layout === 'moving' &&
+      getComputedStyle(document.querySelector('.tm-poster-stage')).position === 'sticky');
   }
 }
 
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="native"]').waitFor();
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'native' &&
+    document.querySelector('#posters').dataset.layout === 'grid');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const paper = 'rgb(241, 226, 206)';
   const surface = await page.locator('.tm-explorer-hero').evaluate(hero => {
     const style = getComputedStyle(hero);
@@ -926,19 +1017,38 @@ async function checkChapters(page, width) {
   await form.locator('input[type="email"]').fill('preview@example.com');
   assert.equal(await form.evaluate(el => el.checkValidity()), true, 'The required inquiry fields should accept valid input');
 
-  const trigger = page.locator('.tm-ma-primary-paper').first();
-  await trigger.click();
+  const posterCards = page.locator('#posters .tm-poster-card');
   const viewer = page.locator('.tm-ma-viewer-panel');
-  await viewer.waitFor({state: 'visible'});
-  assert.equal(await viewer.evaluate(el => getComputedStyle(el).backgroundColor), paper, 'Poster viewer palette');
-  assert(await viewer.evaluate(el => el.contains(document.activeElement)), 'Poster viewer should receive focus');
   const artwork = viewer.locator('.tm-ma-viewer-picture img');
-  await artwork.evaluate(el => el.decode());
-  assert.equal(await artwork.evaluate(el => getComputedStyle(el).filter), 'none', 'Keep the original artwork colors');
-  await page.screenshot({path: `editorial-snapshots/poster-viewer-${width}.png`, animations: 'disabled'});
-  await page.keyboard.press('Escape');
-  await viewer.waitFor({state: 'hidden'});
-  assert(await trigger.evaluate(el => el === document.activeElement), 'Closing the poster should restore focus');
+  const staticLayout = await posterCards.evaluateAll(cards => ({
+    stage:getComputedStyle(document.querySelector('.tm-poster-stage')).position,
+    track:getComputedStyle(document.querySelector('.tm-poster-track')).transform,
+    cards:cards.map(card => ({left:card.getBoundingClientRect().left, right:card.getBoundingClientRect().right,
+      top:card.getBoundingClientRect().top, transform:getComputedStyle(card).transform})),
+  }));
+  assert(!['fixed','sticky'].includes(staticLayout.stage) && staticLayout.track === 'none' &&
+    staticLayout.cards.every(card => card.left >= -1 && card.right <= width+1 && card.transform === 'none') &&
+    staticLayout.cards.at(-1).top > staticLayout.cards[0].top, 'Reduced motion should show a normal wrapping poster gallery');
+  for (const [index, trigger] of (await posterCards.all()).entries()) {
+    const source = await trigger.locator('img').getAttribute('src');
+    await trigger.click();
+    await viewer.waitFor({state:'visible'});
+    assert.equal(await artwork.getAttribute('src'), source, 'Each poster should open its own original image');
+    await artwork.evaluate(image => image.decode());
+    if (index === 0) {
+      assert.equal(await viewer.evaluate(el => getComputedStyle(el).backgroundColor), paper, 'Poster viewer palette');
+      assert(await viewer.evaluate(el => el.contains(document.activeElement)), 'Poster viewer should receive focus');
+      assert.equal(await artwork.evaluate(el => getComputedStyle(el).filter), 'none', 'Keep the original artwork colors');
+      await page.screenshot({path:`editorial-snapshots/poster-viewer-${width}.png`, animations:'disabled'});
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').getAttribute('src') !== previous, source);
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').getAttribute('src') === previous, source);
+    }
+    await page.keyboard.press('Escape');
+    await viewer.waitFor({state:'hidden'});
+    assert(await trigger.evaluate(el => el === document.activeElement), 'Closing the poster should restore focus');
+  }
   await menu.click();
   const navigation = page.getByRole('navigation', {name:'Portfolio navigation'});
   await navigation.getByRole('link', {name:'About', exact:true}).click();
@@ -1148,8 +1258,9 @@ try {
     const chapterIds = ['home','project','posters','process','about','services','contact-form'];
     const renderedChapters = await page.locator(chapterIds.map(id => '#'+id).join(',')).evaluateAll(nodes => nodes.map(el => el.id));
     assert.deepEqual(renderedChapters, chapterIds, 'Projects should follow the cover, then posters and process');
-    assert.equal(await page.locator('.tm-ma-exhibit').count(),6,'Archive changed');
-    assert.equal(await page.locator('.tm-ma-primary-paper img,.tm-ma-secondary-paper img').count(),8,'Original posters changed');
+    const posterSources = await page.locator('#posters .tm-poster-card img').evaluateAll(images => images.map(image => image.src));
+    assert.equal(posterSources.length, 8, 'Render all eight poster cards');
+    assert.equal(new Set(posterSources).size, 8, 'Each card should feature a different original poster');
     assert.equal(await page.locator('.tm-hung-study').count(),4,'Case studies changed');
     assert.equal(await page.locator('#project .tm-hung-clip, #project .tm-hung-wire').count(),0,
       'Project boxes should have no hanging hardware');
@@ -1244,6 +1355,7 @@ try {
     if (width === 375 || width === 1440) {
       await checkOpeningCamera(page, width);
       await checkProjectGallery(page, width);
+      await checkPosterDeck(page, width);
       await checkChapters(page, width);
       await checkProjectScrollInput(page, width);
     }

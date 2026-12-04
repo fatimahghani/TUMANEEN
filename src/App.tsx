@@ -13,7 +13,6 @@ import { CaseStudyModal } from './components/CaseStudyModal';
 import { ReadingNookHero } from './components/ReadingNookHero';
 import { chapters, PortfolioMenu, type ChapterId } from './components/PortfolioMenu';
 import { OpeningCamera } from './components/OpeningCamera';
-import { ProjectExitCamera } from './components/ProjectExitCamera';
 import { documentTop } from './utils/documentTop';
 import './EditorialSystem.css';
 import { CometCursor } from './components/CometCursor';
@@ -175,18 +174,17 @@ export default function App() {
       <PortfolioMenu activeChapter={activeNav} disabled={!!selectedProjectId || isAllProjectsOpen} onNavigate={scrollToSection} />
 
       <main className="flex-1" inert={!!selectedProjectId}>
-        <ProjectExitCamera posters={<PosterSection />}>
-          <OpeningCamera home={
-            <ReadingNookHero onExploreProjects={() => scrollToSection('project')} />
-          }>
-            <ProjectsSection
-              onSelectProject={openCaseStudy}
-              isAllProjectsOpen={isAllProjectsOpen}
-              onOpenAllProjects={() => setIsAllProjectsOpen(true)}
-              onCloseAllProjects={() => setIsAllProjectsOpen(false)}
-            />
-          </OpeningCamera>
-        </ProjectExitCamera>
+        <OpeningCamera home={
+          <ReadingNookHero onExploreProjects={() => scrollToSection('project')} />
+        }>
+          <ProjectsSection
+            onSelectProject={openCaseStudy}
+            isAllProjectsOpen={isAllProjectsOpen}
+            onOpenAllProjects={() => setIsAllProjectsOpen(true)}
+            onCloseAllProjects={() => setIsAllProjectsOpen(false)}
+          />
+        </OpeningCamera>
+        <PosterSection />
 
         {/* 4. PROCESS SECTION (03 · THE PROCESS) */}
         <div className={revealedSection?.id === 'process' ? 'section-reveal-active' : undefined}>
