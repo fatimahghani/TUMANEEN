@@ -1036,10 +1036,12 @@ async function checkProcessSequence(page, width) {
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(() => window.scrollTo({top:0,behavior:'instant'}));
   await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches &&
     document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'native' &&
-    document.querySelector('#posters').dataset.layout === 'grid');
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    document.querySelector('#posters').dataset.layout === 'grid' &&
+    Math.abs(document.querySelector('.tm-explorer-hero').getBoundingClientRect().top) < 2 &&
+    getComputedStyle(document.querySelector('.tm-explorer-hero')).backgroundImage !== 'none');
   const paper = 'rgb(241, 226, 206)';
   const surface = await page.locator('.tm-explorer-hero').evaluate(hero => {
     const style = getComputedStyle(hero);
