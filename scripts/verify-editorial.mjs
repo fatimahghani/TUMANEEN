@@ -989,16 +989,48 @@ async function checkProcessSequence(page, width) {
     if (i > 0) await page.screenshot({path:`editorial-snapshots/process-${width}-${stepNames[i]}.png`});
   }
   assert.equal(new Set(sources).size, 5, 'Give every Process step a distinct image');
+  const waitForStepToSettle = async index => {
+    const result = await section.evaluate(async (el, index) => {
+      const stage = el.querySelector('.tm-process-stage');
+      const target = (el.offsetHeight-stage.offsetHeight)*index/(el.querySelectorAll('.tm-process-frame').length-1);
+      const deadline = performance.now()+5000;
+      let stableFrames = 0;
+      let offset = NaN;
+      do {
+        await new Promise(requestAnimationFrame);
+        const currentOffset = -el.getBoundingClientRect().top;
+        const reached = el.dataset.activeStep === String(index+1) && Math.abs(currentOffset-target)<2;
+        stableFrames = reached && Math.abs(currentOffset-offset)<.1 ? stableFrames+1 : 0;
+        offset = currentOffset;
+      } while (stableFrames < 3 && performance.now()<deadline);
+      return {settled:stableFrames===3, expectedStep:index+1, activeStep:el.dataset.activeStep, target, offset};
+    }, index);
+    assert(result.settled, 'Process navigation should finish at the requested step: '+JSON.stringify(result));
+  };
   await previous.click();
-  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '4');
+  await waitForStepToSettle(3);
   await previous.focus();
   await previous.press('Enter');
-  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '3');
+  await waitForStepToSettle(2);
   await next.click();
-  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '4');
+  await waitForStepToSettle(3);
   await seek(1);
-  await page.evaluate(() => scrollBy({top:120,behavior:'instant'}));
-  await page.waitForFunction(() => Math.abs(document.querySelector('#about').getBoundingClientRect().top - (innerHeight-120)) < 4);
+  await waitForStepToSettle(4);
+  const advancePastStage = distance => section.evaluate(async (el,distance) => {
+    window.scrollBy({top:distance,behavior:'instant'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const stage = el.querySelector('.tm-process-stage').getBoundingClientRect();
+    const about = document.querySelector('#about').getBoundingClientRect();
+    return {stageTop:stage.top,stageBottom:stage.bottom,sectionBottom:el.getBoundingClientRect().bottom,
+      aboutTop:about.top,aboutBottom:about.bottom,viewport:innerHeight};
+  }, distance);
+  const boundary = await advancePastStage(height/3);
+  assert(boundary.stageTop < 0 && boundary.stageBottom > 0 && boundary.aboutTop < boundary.viewport &&
+    Math.abs(boundary.stageBottom-boundary.sectionBottom)<2 && Math.abs(boundary.sectionBottom-boundary.aboutTop)<2,
+    'The stage should release and meet About at a shared edge inside the viewport: '+JSON.stringify(boundary));
+  const released = await advancePastStage(height);
+  assert(released.stageBottom<=0 && released.aboutTop<=0 && released.aboutBottom>0,
+    'Continued scrolling should move Process fully offscreen and reveal About: '+JSON.stringify(released));
 }
 
 async function checkChapters(page, width) {
