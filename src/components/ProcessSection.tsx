@@ -1,193 +1,194 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { motion, useScroll, useTransform, useMotionValueEvent } from 'motion/react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import './ProcessSection.css';
 
-const PROCESS_STEPS = [
-  { number: '01', title: 'Discovery', description: 'We talk through the brief and gather visual references.' },
-  { number: '02', title: 'Strategy', description: 'I sketch two or three directions for you to choose from.' },
-  { number: '03', title: 'Design', description: 'I develop the chosen direction through type, color and layouts.' },
-  { number: '04', title: 'Build', description: 'We review the mockups and refine the details together.' },
-  { number: '05', title: 'Launch', description: 'I hand over the final artwork and files for print or screen.' },
+const STEPS = [
+  {
+    title: 'Discovery',
+    description: 'We talk through the brief and gather visual references.',
+    image: 'discovery',
+    alt: 'Sunlight on the menu, shelves and espresso counter at Roast & Rhythm.',
+    focus: '55% 50%',
+  },
+  {
+    title: 'Strategy',
+    description: 'I sketch two or three directions for you to choose from.',
+    image: 'strategy',
+    alt: 'The illustrated coffee-cup character from the Roast & Rhythm identity study.',
+    focus: '50% 54%',
+    portrait: 'strategy-portrait',
+  },
+  {
+    title: 'Design',
+    description: 'I develop the chosen direction through type, color and layouts.',
+    image: 'design',
+    alt: 'Painted swatches and the illustrated café menu in the Roast & Rhythm palette.',
+    focus: '58% 50%',
+    portrait: 'design-portrait',
+  },
+  {
+    title: 'Build',
+    description: 'We review the mockups and refine the details together.',
+    image: 'build',
+    alt: 'A hand holds the kraft takeaway carrier above two rust-red coffee cups.',
+    focus: '57% 48%',
+  },
+  {
+    title: 'Launch',
+    description: 'I hand over the final artwork and files for print or screen.',
+    image: 'launch',
+    alt: 'The finished takeaway cup, carrier, jar and coffee bag together on a wooden table.',
+    focus: '51% 52%',
+  },
 ];
 
-export const ProcessSection: React.FC = () => {
+const IMAGE_ROOT = `${import.meta.env.BASE_URL}assets/process/`;
+const LAST_STEP = STEPS.length - 1;
+const MOVING_LAYOUT = '(prefers-reduced-motion: no-preference) and (min-height: 480px)';
+const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
+const stepNumber = (n: number) => String(n).padStart(2, '0');
+
+export function ProcessSection() {
   const sectionRef = useRef<HTMLElement>(null);
-  const trackWrapperRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const [activeStep, setActiveStep] = useState(0);
 
-  const [maxScrollX, setMaxScrollX] = useState<number>(1926);
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(0);
+  useLayoutEffect(() => {
+    const section = sectionRef.current;
+    const stage = stageRef.current;
+    const track = trackRef.current;
+    if (!section || !stage || !track) return;
 
-  // Measure the exact horizontal travel distance so the last card aligns cleanly with the right edge of the 1100px frame
-  useEffect(() => {
-    const updateMeasurements = () => {
-      if (!trackRef.current || !trackWrapperRef.current) return;
-      const trackWidth = trackRef.current.scrollWidth;
-      const visibleWidth = trackWrapperRef.current.clientWidth;
-      const padAllowance = window.innerWidth < 640 ? 32 : 24;
-      const computedMax = Math.max(0, trackWidth - visibleWidth + padAllowance);
-      setMaxScrollX(computedMax);
+    const frames = Array.from(track.querySelectorAll<HTMLElement>('.tm-process-frame'));
+    const moving = matchMedia(MOVING_LAYOUT);
+    const portraitStack = matchMedia('(max-width: 767px)');
+    let travel = 0;
+    let width = 0;
+    let raf = 0;
+    let previous = -1;
+
+    const paint = () => {
+      raf = 0;
+      const top = section.getBoundingClientRect().top;
+      if (!moving.matches || !travel) {
+        // In reading mode the articles have their natural heights.
+        const line = window.innerHeight * .5;
+        const index = frames.findIndex(frame => frame.getBoundingClientRect().bottom > line);
+        const current = index === -1 ? LAST_STEP : index;
+        if (current !== previous) {
+          setActiveStep(current);
+          previous = current;
+        }
+        return;
+      }
+
+      const position = clampUnit(-top / travel) * LAST_STEP;
+      if (position === previous) return;
+      previous = position;
+
+      const index = Math.floor(position);
+      // Let each photograph settle briefly around its natural scroll destination.
+      const t = clampUnit((position - index - .12) / .76);
+      const slide = index + t * t * (3 - 2 * t);
+      setActiveStep(Math.round(slide));
+      stage.style.setProperty('--process-progress', String((slide + 1) / STEPS.length));
+
+      if (portraitStack.matches) {
+        frames.forEach((frame, i) => {
+          const covered = clampUnit(slide - i);
+          frame.style.setProperty('--process-rise', `${100 * clampUnit(i - slide)}%`);
+          frame.style.setProperty('--process-depth', String(1 - .045 * covered));
+          frame.style.setProperty('--process-shade', String(.26 * covered));
+        });
+      } else {
+        track.style.setProperty('--process-x', `${-slide * width}px`);
+        frames.forEach((frame, i) => {
+          const distance = Math.max(-1, Math.min(1, slide - i));
+          frame.style.setProperty('--process-pan', `${distance * width * .035}px`);
+        });
+      }
     };
 
-    updateMeasurements();
-    const observer = new ResizeObserver(updateMeasurements);
-    if (trackRef.current) observer.observe(trackRef.current);
-    if (trackWrapperRef.current) observer.observe(trackWrapperRef.current);
-    window.addEventListener('resize', updateMeasurements);
+    const measure = () => {
+      previous = -1;
+      width = stage.clientWidth;
+      travel = section.offsetHeight - stage.offsetHeight;
+      paint();
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
 
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    observer.observe(section);
+    moving.addEventListener('change', measure);
+    portraitStack.addEventListener('change', measure);
+    window.addEventListener('scroll', schedule, { passive: true });
     return () => {
+      cancelAnimationFrame(raf);
       observer.disconnect();
-      window.removeEventListener('resize', updateMeasurements);
+      moving.removeEventListener('change', measure);
+      portraitStack.removeEventListener('change', measure);
+      window.removeEventListener('scroll', schedule);
     };
   }, []);
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start start', 'end end'],
-  });
-
-  // Translate the horizontal track from 0px to -maxScrollX as the user scrolls vertically through the 3000px section
-  const x = useTransform(scrollYProgress, [0, 1], [0, -maxScrollX]);
-
-  useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    const idx = Math.min(
-      PROCESS_STEPS.length - 1,
-      Math.max(0, Math.round(latest * (PROCESS_STEPS.length - 1)))
-    );
-    setActiveStepIndex(idx);
-  });
-
-  const scrollToCardIndex = (index: number) => {
-    if (!sectionRef.current) return;
-    const rect = sectionRef.current.getBoundingClientRect();
-    const sectionTop = window.scrollY + rect.top;
-    const scrollableDistance = sectionRef.current.offsetHeight - window.innerHeight;
-    if (scrollableDistance <= 0) return;
-
-    const targetProgress = index / (PROCESS_STEPS.length - 1);
-    window.scrollTo({
-      top: sectionTop + targetProgress * scrollableDistance,
-      behavior: 'smooth',
-    });
+  const goTo = (index: number) => {
+    const section = sectionRef.current;
+    const stage = stageRef.current;
+    if (!section || !stage || index < 0 || index > LAST_STEP) return;
+    if (!matchMedia(MOVING_LAYOUT).matches) {
+      trackRef.current?.children[index]?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      return;
+    }
+    const top = window.scrollY + section.getBoundingClientRect().top;
+    const travel = section.offsetHeight - stage.offsetHeight;
+    window.scrollTo({ top: top + travel * index / LAST_STEP, behavior: 'smooth' });
   };
 
   return (
-    <section
-      id="process"
-      ref={sectionRef}
-      aria-labelledby="tm-process-title"
-      className="tm-process relative w-full h-[3000px] bg-[#EFE6D6] text-[#24201D] select-none"
-    >
-      {/* Continuous Vertical Architectural Studio Margin Lines */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-4 sm:left-10 lg:left-16 w-px bg-[#5D182B]/[0.08] z-20"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-4 sm:right-10 lg:right-16 w-px bg-[#5D182B]/[0.08] z-20"
-      />
-      <div className="sticky top-0 w-full h-svh overflow-hidden flex flex-col justify-between items-center py-4 sm:py-9 md:py-12">
-        <div className="tm-process-heading-row w-full max-w-[1100px] px-4 sm:px-5 flex items-baseline justify-between">
-          <h2 id="tm-process-title" className="font-display">Process</h2>
-          <span className="text-xs tabular-nums" aria-hidden="true">
-            {PROCESS_STEPS[activeStepIndex].number} / {String(PROCESS_STEPS.length).padStart(2, '0')}
-          </span>
-        </div>
-
-        <div className="w-full flex-1 flex items-center justify-center overflow-hidden my-auto">
-          <div
-            ref={trackWrapperRef}
-            className="w-full max-w-[1100px] h-full max-h-[560px] px-4 sm:px-5 flex items-center justify-start overflow-visible"
-          >
-            <motion.div
-              ref={trackRef}
-              style={{ x }}
-              className="flex flex-row items-center justify-start gap-4 sm:gap-6 h-full will-change-transform"
-            >
-              {PROCESS_STEPS.map((card, index) => (
-                <article
-                  data-step={card.number}
-                  key={card.number}
-                  onClick={() => scrollToCardIndex(index)}
-                  className="tm-process-card group relative w-[calc(100vw-32px)] sm:w-[460px] md:w-[525px] h-[425px] sm:h-[510px] md:h-[548px] max-h-[calc(100svh-150px)] sm:max-h-[calc(100svh-135px)] shrink-0 overflow-hidden bg-[#8A795D] cursor-pointer shadow-[0_20px_50px_rgba(57,30,37,0.16)]"
-                >
-                  <div className="tm-process-artboard" aria-hidden="true" />
-                  <div className="tm-process-step-label absolute top-5 left-5 z-10 text-sm font-mono text-[#F0E4D2]">
-                    {card.number}
-                  </div>
-                  <div className="tm-process-note absolute bottom-0 inset-x-0 z-10 p-5 sm:p-8">
-                    <h3 className="font-display">{card.title}</h3>
-                    <p className="text-sm leading-relaxed mt-2">{card.description}</p>
-                  </div>
-                </article>
-              ))}
-            </motion.div>
-          </div>
-        </div>
-
-        <div className="w-full max-w-[1140px] px-5 sm:px-8 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-5 overflow-x-auto no-scrollbar py-1">
-            {PROCESS_STEPS.map((card, idx) => {
-              const isCurrent = activeStepIndex === idx;
-              return (
-                <button
-                  key={card.number}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  type="button"
-                  onClick={() => scrollToCardIndex(idx)}
-                  className={`
-                    text-xs font-mono uppercase tracking-wider whitespace-nowrap
-                    transition-colors duration-200 cursor-pointer py-1
-                    ${
-                      isCurrent
-                        ? 'text-[#5D182B] font-semibold border-b-2 border-[#5D182B]'
-                        : 'text-[#A87B6C] hover:text-[#945640]'
-                    }
-                  `}
-                >
-                  {card.title}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => scrollToCardIndex(Math.max(0, activeStepIndex - 1))}
-              disabled={activeStepIndex === 0}
-              aria-label="Previous process step"
-              className="
-                w-9 h-9 flex items-center justify-center
-                border border-[#A87B6C]/50 text-[#5D182B]
-                hover:bg-[#5D182B] hover:text-[#F0E4D2]
-                disabled:opacity-30 disabled:pointer-events-none
-                transition-colors cursor-pointer
-              "
-            >
-              <ArrowLeft className="w-4 h-4" />
+    <section ref={sectionRef} id="process" className="tm-process" aria-labelledby="tm-process-title"
+      data-active-step={activeStep + 1} style={{ '--process-steps': STEPS.length } as CSSProperties}>
+      <div ref={stageRef} className="tm-process-stage">
+        <header className="tm-process-header">
+          <h2 id="tm-process-title">Process</h2>
+          <div className="tm-process-controls">
+            <button type="button" aria-label="Previous process step"
+              disabled={activeStep === 0} onClick={() => goTo(activeStep - 1)}>
+              <ArrowLeft size={18} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                scrollToCardIndex(Math.min(PROCESS_STEPS.length - 1, activeStepIndex + 1))
-              }
-              disabled={activeStepIndex === PROCESS_STEPS.length - 1}
-              aria-label="Next process step"
-              className="
-                w-9 h-9 flex items-center justify-center
-                border border-[#A87B6C]/50 text-[#5D182B]
-                hover:bg-[#5D182B] hover:text-[#F0E4D2]
-                disabled:opacity-30 disabled:pointer-events-none
-                transition-colors cursor-pointer
-              "
-            >
-              <ArrowRight className="w-4 h-4" />
+            <span className="tm-process-count" aria-live="polite" aria-atomic="true">
+              <span className="sr-only">Step </span>{stepNumber(activeStep + 1)} / {stepNumber(STEPS.length)}
+            </span>
+            <button type="button" aria-label="Next process step"
+              disabled={activeStep === LAST_STEP} onClick={() => goTo(activeStep + 1)}>
+              <ArrowRight size={18} aria-hidden="true" />
             </button>
           </div>
+        </header>
+        <div className="tm-process-window">
+          <div ref={trackRef} className="tm-process-track">
+            {STEPS.map(step => (
+              <article key={step.image} className="tm-process-frame" aria-labelledby={`tm-step-${step.image}`}>
+                <picture className="tm-process-picture">
+                  {step.portrait && <source media="(max-width: 767px) and (orientation: portrait)"
+                    srcSet={`${IMAGE_ROOT}${step.portrait}.webp`} />}
+                  <img src={`${IMAGE_ROOT}${step.image}.webp`}
+                    alt={step.alt} style={{ objectPosition: step.focus }} loading="lazy" decoding="async" />
+                </picture>
+                <div className="tm-process-caption">
+                  <h3 id={`tm-step-${step.image}`}>{step.title}</h3>
+                  <p>{step.description}</p>
+                </div>
+              </article>
+            ))}
+          </div>
         </div>
+        <div className="tm-process-progress" aria-hidden="true"><span /></div>
       </div>
     </section>
   );
-};
+}

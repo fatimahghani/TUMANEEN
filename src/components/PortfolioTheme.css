@@ -38,7 +38,7 @@ body { background-color: var(--tm-ivory); }
 .tm-site :is(#posters, .tm-about, .tm-services, [data-editorial-contact]) {
   isolation: isolate;
 }
-.tm-site :is(#posters, .tm-about, .tm-services, [data-editorial-contact], .tm-process .sticky)::before {
+.tm-site :is(#posters, .tm-about, .tm-services, [data-editorial-contact])::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -49,7 +49,7 @@ body { background-color: var(--tm-ivory); }
 }
 .tm-site #posters::before { background-position: center 1.5rem; }
 @media (forced-colors: active) {
-  .tm-site :is(#posters, .tm-about, .tm-services, [data-editorial-contact], .tm-process .sticky)::before {
+  .tm-site :is(#posters, .tm-about, .tm-services, [data-editorial-contact])::before {
     display: none;
   }
 }
@@ -76,34 +76,7 @@ body { background-color: var(--tm-ivory); }
   color: var(--tm-ink);
 }
 .tm-site #project.tm-hanging-gallery::before, .tm-site #project.tm-hanging-gallery::after { content: none; }
-/* Five process plates and the studio pages share the same typography. */
-.tm-site .tm-process::before, .tm-site .tm-about-plate::after { content: none; }
-.tm-site .tm-process .sticky { padding-top: max(5rem, 9svh); }
-.tm-process-heading-row > span { color: var(--tm-muted); }
-.tm-process-card { border-color: var(--tm-blush); outline-color: var(--tm-rule-dark); box-shadow: 3px 6px 14px #241b181c; }
-.tm-process-artboard {
-  background-color: var(--tm-burgundy);
-  background-image: var(--tm-grain), radial-gradient(ellipse at 18% 15%, #f2d9bd19, transparent 64%);
-  background-size: 160px 160px, 100% 100%;
-}
-.tm-process-card:is([data-step="02"], [data-step="04"]) .tm-process-artboard { background-color: var(--tm-night); }
-.tm-process-artboard::before {
-  width: 59%;
-  border-color: #f1e2ce30;
-  box-shadow: 0 0 0 1.2rem #f1e2ce08, 0 0 0 2.4rem #f1e2ce08;
-}
-.tm-site .tm-process-card h3 {
-  font-family: var(--tm-headline) !important;
-  font-size: clamp(1.5rem, 2.1vw, 1.875rem);
-  font-weight: 600 !important;
-  font-style: normal;
-  line-height: 1.15;
-  text-shadow: none;
-}
-.tm-process-note { color: var(--tm-blush); text-wrap: pretty; }
-.tm-site .tm-process button[aria-current="step"] { color: var(--tm-burgundy) !important; border-color: var(--tm-burgundy) !important; }
-.tm-site .tm-process button:not([aria-current]):not(:disabled) { color: var(--tm-muted); }
-.tm-site .tm-process button[aria-label]:not(:disabled):hover { background: var(--tm-burgundy); color: var(--tm-blush); }
+.tm-site .tm-about-plate::after { content: none; }
 .tm-site .tm-about-plate { box-shadow: .55rem .55rem 0 #dfc9b0; }
 .tm-site .tm-about-plate .tm-about-artwork-window { background: var(--tm-blush); }
 .tm-site .tm-about button:first-child { background: var(--tm-burgundy); color: var(--tm-blush); }
@@ -214,6 +187,5 @@ body { background-color: var(--tm-ivory); }
 .tm-ma-viewer button:focus-visible, .tm-epok-overlay button:focus-visible { outline: 2px solid var(--tm-burgundy); outline-offset: 3px; }
 
 @media (max-width: 767px) {
-  .tm-site .tm-process .sticky { padding-top: 7.1rem; }
   .tm-site [data-editorial-contact] input, .tm-site [data-editorial-contact] textarea { font-size: 1rem; }
 }

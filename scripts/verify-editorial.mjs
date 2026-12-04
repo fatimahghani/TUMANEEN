@@ -895,11 +895,110 @@ async function checkPosterDeck(page, width) {
     assert(await archive.locator('.tm-poster-card').evaluateAll(cards => cards.every(card =>
       getComputedStyle(card).transform === 'none' && card.getBoundingClientRect().right <= innerWidth+1)),
       'Short landscape screens should use the readable, untransformed grid');
+    const shortProcess = await page.locator('#process .tm-process-frame').evaluateAll(steps =>
+      steps.map(step => step.getBoundingClientRect().toJSON()));
+    assert(shortProcess.length === 5 && shortProcess.every((step,i) => step.width<=812 &&
+      step.height>0 && (i===0 || step.top>=shortProcess[i-1].bottom-1)),
+      'Short landscape screens should show the five Process images in a vertical stack');
     await page.setViewportSize({width,height});
     await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'pan' &&
       document.querySelector('#posters').dataset.layout === 'moving' &&
       getComputedStyle(document.querySelector('.tm-poster-stage')).position === 'sticky');
   }
+}
+
+async function checkProcessSequence(page, width) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const section = page.locator('#process');
+  const frames = section.locator('.tm-process-frame');
+  assert.equal(await section.locator('video').count(), 0, 'Process should use still images throughout');
+  assert.equal(await frames.count(), 5);
+  const images = frames.locator('img');
+  assert.equal(await images.count(), 5, 'Each step should show its own still');
+  const stepNames = ['discovery','strategy','design','build','launch'];
+  const sources = [];
+  const seek = fraction => section.evaluate(async (el,fraction) => {
+    const stage = el.querySelector('.tm-process-stage');
+    const travel = el.offsetHeight - stage.offsetHeight;
+    window.scrollTo({top:scrollY+el.getBoundingClientRect().top+travel*fraction, behavior:'instant'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }, fraction);
+  const geometry = () => frames.evaluateAll(els => els.map(el => {
+    const rect = el.getBoundingClientRect();
+    const image = el.querySelector('img').getBoundingClientRect();
+    return {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:rect.width,
+      imageOffset:image.left-rect.left,shade:Number(getComputedStyle(el.querySelector('.tm-process-picture'),'::after').opacity)};
+  }));
+  const {height} = page.viewportSize();
+  const previous = section.getByRole('button',{name:'Previous process step'});
+  const next = section.getByRole('button',{name:'Next process step'});
+  await seek(0);
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '1' &&
+    getComputedStyle(document.querySelector('.tm-process-stage')).position === 'sticky');
+  const opening = await geometry();
+  const {stage, window:photoWindow} = await section.evaluate(el => {
+    const rect = selector => el.querySelector(selector).getBoundingClientRect().toJSON();
+    return {stage:rect('.tm-process-stage'),window:rect('.tm-process-window')};
+  });
+  assert(Math.abs(stage.left)<2 && Math.abs(stage.top)<2 && Math.abs(stage.right-width)<2 &&
+    Math.abs(stage.bottom-height)<2, 'The sticky Process stage should fill the viewport');
+  assert(['left','top','right','bottom'].every(edge => Math.abs(opening[0][edge]-photoWindow[edge])<2),
+    'Process should open with the first frame filling its photograph window');
+  await images.first().evaluate(image => image.decode());
+  await page.screenshot({path:`editorial-snapshots/process-${width}-discovery.png`});
+
+  await seek(.125);
+  const between = await geometry();
+  if (width < 768) {
+    assert(between[1].top < opening[1].top-10 && between[1].top > 0 &&
+      Math.abs(between[1].left) < 2 && between[0].width < opening[0].width-2 && between[0].shade>opening[0].shade,
+      'On phones the next still should rise as the previous frame recedes and dims');
+  } else {
+    assert(between[1].left < opening[1].left-10 && between[1].left > 0 &&
+      Math.abs(between[1].top-opening[1].top) < 2 && Math.abs(between[0].imageOffset-opening[0].imageOffset)>2,
+      'On desktop the next still should move horizontally with parallax inside the frame');
+  }
+  await images.nth(1).evaluate(image => image.decode());
+  await page.screenshot({path:`editorial-snapshots/process-${width}-transition.png`});
+  await seek(0);
+  const returned = await geometry();
+  assert(Math.abs(returned[0].left-opening[0].left)<2 && Math.abs(returned[0].top-opening[0].top)<2,
+    'Reverse scrolling should return to the original composition');
+
+  for (let i=0; i<5; i++) {
+    await seek(i/4);
+    await page.waitForFunction(index => document.querySelector('#process').dataset.activeStep === String(index+1), i);
+    const info = await frames.nth(i).evaluate(async frame => {
+      const image = frame.querySelector('img');
+      await image.decode();
+      const rect = node => node.getBoundingClientRect().toJSON();
+      return {src:image.currentSrc, width:image.naturalWidth, height:image.naturalHeight,
+        img:rect(image), title:rect(frame.querySelector('h3')), description:rect(frame.querySelector('p'))};
+    });
+    assert(info.width > 0 && info.height > 0 && info.img.width >= photoWindow.width-2 &&
+      info.img.height >= photoWindow.height-2, 'Every step should display a decoded still across its image window');
+    assert([info.title,info.description].every(box => box.width>0 && box.height>0 &&
+      box.left>=-1 && box.right<=width+1 && box.top>=-1 && box.bottom<=height+1),
+      'The current step’s name and description should be entirely visible');
+    assert((await section.locator('.tm-process-count').innerText()).includes(String(i+1).padStart(2,'0')+' / 05'),
+      'The visible step count should follow scrolling');
+    const progress = await section.locator('.tm-process-progress').evaluate(bar =>
+      bar.firstElementChild.getBoundingClientRect().width / bar.getBoundingClientRect().width);
+    assert(Math.abs(progress-(i+1)/5)<.015, 'The progress line should show the current step');
+    sources.push(info.src);
+    if (i > 0) await page.screenshot({path:`editorial-snapshots/process-${width}-${stepNames[i]}.png`});
+  }
+  assert.equal(new Set(sources).size, 5, 'Give every Process step a distinct image');
+  await previous.click();
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '4');
+  await previous.focus();
+  await previous.press('Enter');
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '3');
+  await next.click();
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '4');
+  await seek(1);
+  await page.evaluate(() => scrollBy({top:120,behavior:'instant'}));
+  await page.waitForFunction(() => Math.abs(document.querySelector('#about').getBoundingClientRect().top - (innerHeight-120)) < 4);
 }
 
 async function checkChapters(page, width) {
@@ -956,8 +1055,7 @@ async function checkChapters(page, width) {
       };
       const selectedService = el.querySelector('.tm-service-card[data-selected="true"]');
       const serviceSummary = selectedService?.querySelector('.tm-service-summary');
-      const backgroundLayer = el.id === 'process' ? el.querySelector('.sticky')
-        : el.id === 'project' ? el.querySelector('.tm-hung-shell') : el;
+      const backgroundLayer = el.id === 'project' ? el.querySelector('.tm-hung-shell') : el;
       const orbitStyle = getComputedStyle(backgroundLayer, '::before');
       const headings = [...el.querySelectorAll('h2,h3')].filter(title => title.getClientRects().length);
       return {surface:{color:background, grain:style.backgroundImage, size:style.backgroundSize, repeat:style.backgroundRepeat},
@@ -980,7 +1078,7 @@ async function checkChapters(page, width) {
     if (id === 'project') {
       assert(!presentation.orbitVisible && presentation.orbitImage === 'none',
         'Projects should use plain paper without the circular galaxy image');
-    } else {
+    } else if (id !== 'process') {
       const orbit = presentation.orbitImage.match(/url\("([^"]*lunar-paper-[^"]+)"\)/);
       assert(orbit && presentation.orbitVisible && presentation.orbitEvents === 'none',
         id + ' should have a visible, passive lunar backdrop');
@@ -999,9 +1097,13 @@ async function checkChapters(page, width) {
     }
   }, [...orbitSources]);
 
-  assert.deepEqual(await page.locator('.tm-process-card').evaluateAll(cards =>
-    cards.map(card => card.querySelectorAll('p').length)), [1,1,1,1,1],
-    'Each process step should have one short description');
+  const staticSteps = await page.locator('#process .tm-process-frame').evaluateAll(steps => steps.map(step => ({
+    top:step.getBoundingClientRect().top, bottom:step.getBoundingClientRect().bottom,
+    title:step.querySelector('h3')?.textContent, paragraphs:step.querySelectorAll('p').length,
+  })));
+  assert.deepEqual(staticSteps.map(step => step.title), ['Discovery','Strategy','Design','Build','Launch']);
+  assert(staticSteps.every((step, i) => step.paragraphs === 1 && step.bottom > step.top &&
+    (i === 0 || step.top >= staticSteps[i-1].bottom-1)), 'Reduced motion should present all five complete steps in reading order');
   assert.equal(await page.locator('#about p').count(), 1, 'The designer bio should be one paragraph');
   assert.equal(await page.locator('.tm-service-card .tm-service-summary').count(), 4,
     'Each design service should have a single summary');
@@ -1356,6 +1458,7 @@ try {
       await checkOpeningCamera(page, width);
       await checkProjectGallery(page, width);
       await checkPosterDeck(page, width);
+      await checkProcessSequence(page, width);
       await checkChapters(page, width);
       await checkProjectScrollInput(page, width);
     }

@@ -146,82 +146,6 @@
 .tm-projects-title-row p span { display: block; padding-top: 17px; font: 500 9px/1.4 'Inter', sans-serif; color: var(--tm-rust); letter-spacing: .05em; }
 /* Selected Work project gallery styling lives in ProjectsSection.css. */
 
-/* 03 — the process is a paper chapter with oversized print plates. */
-.tm-process { background-color: var(--tm-ivory) !important; color: var(--tm-ink) !important; 
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.76' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.045' filter='url(%23p)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-.tm-process::before {
-  content: 'THE MAKING OF / A VISUAL IDENTITY'; position: absolute;
-  top: 16px; left: max(18px, calc((100vw - 1340px) / 2));
-  pointer-events: none; color: var(--tm-rust);
-  font: 500 9px/1.2 'Inter', sans-serif; letter-spacing: .07em;
-}
-.tm-process .sticky > div:first-child { border-bottom: 1px solid var(--tm-soft-rule); padding-bottom: 13px; }
-.tm-process .sticky > div:first-child > div > span:first-child {
-  font: 500 10px/1.4 'Inter', sans-serif;
-  letter-spacing: .065em;
-}
-.tm-process .sticky p.font-display {
-  color: var(--tm-wine);
-  font: 450 clamp(34px, 3.55vw, 53px)/1.05 'Fraunces', Georgia, serif;
-  letter-spacing: -.035em;
-}
-.tm-process .sticky p.font-display:first-child { font-style: italic; color: var(--tm-red); }
-.tm-process .sticky .font-serif { color: var(--tm-rust); }
-.tm-process-card {
-  border: 9px solid var(--tm-paper-light);
-  outline: 1px solid var(--tm-ink);
-  box-shadow: 7px 7px 0 rgba(75,40,48,.13);
-  border-radius: 0;
-}
-.tm-process-artboard {
-  position: absolute; inset: 0; overflow: hidden;
-  color: var(--tm-ivory);
-  background:
-    repeating-linear-gradient(90deg, transparent 0 76px, rgba(239,230,214,.08) 77px, transparent 78px),
-    repeating-linear-gradient(0deg, transparent 0 76px, rgba(239,230,214,.07) 77px, transparent 78px),
-    var(--tm-burgundy);
-}
-.tm-process-card[data-step="02"] .tm-process-artboard,
-.tm-process-card[data-step="04"] .tm-process-artboard { background-color: var(--tm-ink); }
-.tm-process-card[data-step="03"] .tm-process-artboard { background-color: var(--tm-burgundy); }
-.tm-process-artboard::before {
-  content: ''; position: absolute; width: 64%; aspect-ratio: 1; left: 18%; top: 21%;
-  border: 1px solid rgba(239,230,214,.37); border-radius: 50%;
-  box-shadow: 0 0 0 26px rgba(239,230,214,.036), 0 0 0 53px rgba(239,230,214,.04);
-}
-.tm-process-artboard-series {
-  position: absolute; left: 26px; top: 58px;
-  font: 500 9px/1.4 'Inter', sans-serif; letter-spacing: .12em; opacity: .65;
-}
-.tm-process-artboard-number {
-  position: absolute; bottom: 16%; right: -1%;
-  font: italic 500 clamp(165px, 19vw, 260px)/.75 'Fraunces', Georgia, serif;
-  letter-spacing: -.13em; color: rgba(239,230,214,.14); transform: rotate(-10deg);
-}
-.tm-process-artboard-sidenote {
-  position: absolute; right: 16px; top: 26%; writing-mode: vertical-rl;
-  font: 500 9px/1.4 'Inter', sans-serif; letter-spacing: .08em; opacity: .55;
-}
- .tm-process-card > div[class*="backdrop-blur"] {
-  backdrop-filter: none;
-  border-radius: 0;
-  background: rgba(36, 32, 29, .93) !important;
-  border: 1px solid rgba(239,230,214,.6);
-  box-shadow: none;
-}
-.tm-process-card h3 {
-  -webkit-text-fill-color: var(--tm-paper-light) !important;
-  color: var(--tm-paper-light) !important; background-image: none !important;
-  font: italic 450 clamp(33px, 4.35vw, 61px)/1.0 'Fraunces', Georgia, serif;
-  letter-spacing: -.035em;
-  text-shadow: 1px 2px 0 var(--tm-ink);
-}
-.tm-process-card li { font-family: 'Inter', sans-serif; letter-spacing: .01em; }
-.tm-process button { border-radius: 0 !important; }
-.tm-process button[aria-current="step"] { color: var(--tm-olive) !important; border-color: var(--tm-olive) !important; outline-color: var(--tm-olive); }
-
 /* 04 — a designer's letter beside an actual piece from the archive. */
 .tm-about {
   background-color: var(--tm-ivory) !important;
@@ -383,8 +307,6 @@
   .tm-projects-title-row h2 { font-size: clamp(34px, 9vw, 54px); }
   .tm-projects-title-row p { margin-top: 27px; max-width: 250px; }
   .tm-project-spread h3 { font-size: clamp(46px, 11vw, 70px); }
-  .tm-process-card { border-width: 5px; box-shadow: 5px 5px 0 rgba(75,40,48,.25); }
-  .tm-process-card h3 { font-size: clamp(31px, 7vw, 46px); }
   .tm-about { padding-top: 60px; padding-bottom: 80px; }
   .tm-about h2 { font-size: clamp(32px, 7.8vw, 48px); }
   .tm-about-plate { margin-right: 13px; }
