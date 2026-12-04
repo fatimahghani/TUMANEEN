@@ -9,7 +9,6 @@ export const chapters = [
   { id: 'process', label: 'Process' },
   { id: 'about', label: 'About' },
   { id: 'services', label: 'Services' },
-  { id: 'contact-form', label: 'Contact' },
 ] as const;
 
 export type ChapterId = (typeof chapters)[number]['id'];
@@ -18,9 +17,10 @@ interface PortfolioMenuProps {
   activeChapter: ChapterId;
   disabled: boolean;
   onNavigate: (chapter: ChapterId) => void;
+  onContact: (trigger: HTMLButtonElement | null) => void;
 }
 
-export function PortfolioMenu({ activeChapter, disabled, onNavigate }: PortfolioMenuProps) {
+export function PortfolioMenu({ activeChapter, disabled, onNavigate, onContact }: PortfolioMenuProps) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -78,6 +78,17 @@ export function PortfolioMenu({ activeChapter, disabled, onNavigate }: Portfolio
                 }}
               >{label}</a>
             ))}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="contact-form"
+              onClick={() => {
+                close();
+                onContact(toggle.current);
+              }}
+            >
+              Contact
+            </button>
           </nav>
         </>
       )}

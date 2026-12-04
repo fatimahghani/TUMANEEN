@@ -85,7 +85,7 @@ export function CometCursor() {
     }
 
     function aim(element: Element | null) {
-      if (!element || element.closest('input,textarea,select,iframe,[contenteditable]:not([contenteditable="false"]),:disabled,[aria-disabled="true"]')) {
+      if (!element || element.closest('dialog:modal,input,textarea,select,iframe,[contenteditable]:not([contenteditable="false"]),:disabled,[aria-disabled="true"]')) {
         rest();
         return;
       }

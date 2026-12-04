@@ -1,0 +1,198 @@
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Check, Copy, Send, X } from 'lucide-react';
+import { SERVICES_LIST } from '../data/services';
+import './ProjectInquiryDialog.css';
+
+interface ProjectInquiryDialogProps {
+  open: boolean;
+  onClose: () => void;
+  serviceId: string;
+  onSelectService: (id: string) => void;
+  projectNotes: string;
+  setProjectNotes: (notes: string) => void;
+}
+
+interface Receipt {
+  name: string;
+  email: string;
+  serviceId: string;
+  projectType: string;
+  brief: string;
+}
+
+const studioEmail = 'naqloonstudio@gmail.com';
+
+export function ProjectInquiryDialog({
+  open, onClose, serviceId, onSelectService, projectNotes, setProjectNotes,
+}: ProjectInquiryDialogProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const thanksRef = useRef<HTMLHeadingElement>(null);
+  const backdropPress = useRef(false);
+  const sending = useRef(false);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  const service = SERVICES_LIST.find(item => item.id === serviceId) ?? SERVICES_LIST[0];
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !open) return;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    closeRef.current?.focus({ preventScroll: true });
+    return () => dialog.close();
+  }, [open]);
+
+  // A completed request can resolve after dismissal. Clear only its submitted draft.
+  useEffect(() => {
+    if (open || !receipt) return;
+    setName('');
+    setEmail('');
+    if (projectNotes.trim() === receipt.brief) setProjectNotes('');
+    setReceipt(null);
+  }, [open, receipt, projectNotes, setProjectNotes]);
+
+  const confirmation = receipt?.serviceId === service.id && receipt.brief === projectNotes.trim()
+    ? receipt : null;
+
+  useEffect(() => {
+    if (open && confirmation) thanksRef.current?.focus();
+  }, [open, confirmation]);
+
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = window.setTimeout(() => setCopyStatus(''), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(studioEmail);
+      setCopyStatus('Email copied');
+    } catch {
+      setCopyStatus('Use the email link to contact the studio.');
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current) return;
+    const submitted: Receipt = {
+      name: name.trim(), email: email.trim(), serviceId: service.id,
+      projectType: service.title, brief: projectNotes.trim(),
+    };
+    sending.current = true;
+    setPending(true);
+    setError('');
+    const scope = `${service.number} · ${service.title}`;
+    try {
+      const response = await fetch(`https://formsubmit.co/ajax/${studioEmail}`, {
+        method: 'POST',
+        referrerPolicy: 'origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          name: submitted.name,
+          email: submitted.email,
+          scope,
+          message: submitted.brief || 'Looking forward to discussing this project.',
+          _replyto: submitted.email,
+          _subject: `TUMANEEN Inquiry: ${scope} — ${submitted.name}`,
+          _url: window.location.origin + window.location.pathname,
+          _captcha: 'false',
+        }),
+      });
+      if (!response.ok) throw new Error('Inquiry delivery failed');
+      const result = await response.json();
+      if (result.success !== true && result.success !== 'true') throw new Error('Inquiry was declined');
+      setReceipt(submitted);
+    } catch {
+      setError('Your inquiry could not be sent. Please try again or email the studio directly.');
+    } finally {
+      sending.current = false;
+      setPending(false);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      id="contact-form"
+      className="tm-inquiry-dialog"
+      aria-labelledby="tm-contact-title"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onPointerDown={event => { backdropPress.current = event.target === event.currentTarget; }}
+      onClick={event => {
+        const startedOutside = backdropPress.current;
+        backdropPress.current = false;
+        if (!startedOutside || event.target !== event.currentTarget) return;
+        const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) onClose();
+      }}
+    >
+      <div className="tm-inquiry-sheet">
+        <header className="tm-inquiry-header">
+          <h2 id="tm-contact-title">Start a project</h2>
+          <button ref={closeRef} type="button" className="tm-inquiry-close"
+            aria-label="Close project inquiry" onClick={onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="tm-inquiry-email">
+          <a href={`mailto:${studioEmail}`}>{studioEmail}</a>
+          <button type="button" className="tm-inquiry-copy" aria-label={'Copy ' + studioEmail} onClick={copyEmail}>
+            {copyStatus === 'Email copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+          </button>
+          <span role="status" className="tm-inquiry-copy-status">{copyStatus}</span>
+        </div>
+        {confirmation ? (
+          <div className="tm-inquiry-result">
+            <h3 ref={thanksRef} tabIndex={-1}>Thank you, {confirmation.name}.</h3>
+            <dl>
+              <dt>Reply to</dt><dd>{confirmation.email}</dd>
+              <dt>Project type</dt><dd>{confirmation.projectType}</dd>
+              {confirmation.brief && <><dt>Project brief</dt><dd>{confirmation.brief}</dd></>}
+            </dl>
+            <button type="button" className="tm-inquiry-action" onClick={() => {
+              setReceipt(null); setName(''); setEmail(''); setProjectNotes('');
+              closeRef.current?.focus({ preventScroll: true });
+            }}>Write another note</button>
+          </div>
+        ) : (
+          <form className="tm-inquiry-form" onSubmit={submit}>
+            <fieldset disabled={pending}>
+              <legend>Project type</legend>
+              <div className="tm-inquiry-types">
+                {SERVICES_LIST.map(item => (
+                  <button key={item.id} type="button" aria-pressed={service.id === item.id}
+                    onClick={() => onSelectService(item.id)}>{item.shortTitle}</button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="tm-inquiry-details">
+              <label htmlFor="tm-client-name">Name
+                <input id="tm-client-name" type="text" autoComplete="name" required pattern={'.*\\S.*'}
+                  disabled={pending} value={name} onChange={event => setName(event.target.value)} />
+              </label>
+              <label htmlFor="tm-client-email">Email
+                <input id="tm-client-email" type="email" autoComplete="email" required
+                  disabled={pending} value={email} onChange={event => setEmail(event.target.value)} />
+              </label>
+            </div>
+            <label htmlFor="tm-project-brief">Project brief (optional)
+              <textarea id="tm-project-brief" rows={3} placeholder="What do you have in mind?"
+                disabled={pending} value={projectNotes} onChange={event => setProjectNotes(event.target.value)} />
+            </label>
+            {error && <p role="alert" className="tm-inquiry-error">{error}</p>}
+            <button type="submit" className="tm-inquiry-action" disabled={pending}>
+              <Send size={15} aria-hidden="true" />{pending ? 'Sending…' : 'Send inquiry'}
+            </button>
+          </form>
+        )}
+      </div>
+    </dialog>
+  );
+}

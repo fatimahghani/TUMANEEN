@@ -44,7 +44,11 @@
   background: var(--tm-blush);
   box-shadow: 0 12px 35px rgb(75 40 30 / .12);
 }
-.tm-explorer-nav a {
+.tm-explorer-nav :is(a, button) {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   display: block;
   min-height: 44px;
   padding: 12px 0;
@@ -54,8 +58,8 @@
   letter-spacing: .08em;
   text-decoration: none;
 }
-.tm-explorer-nav a:last-child { border-bottom: 0; }
-.tm-explorer-nav a:is(:hover, [aria-current]) {
+.tm-explorer-nav :last-child { border-bottom: 0; }
+.tm-explorer-nav :is(a, button):is(:hover, [aria-current]) {
   text-decoration: underline;
   text-underline-offset: 5px;
 }
