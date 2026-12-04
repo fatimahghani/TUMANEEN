@@ -16,12 +16,13 @@ export function usePosterTrack() {
     const motion = matchMedia('(prefers-reduced-motion: no-preference) and (min-height: 480px)');
     let centers: number[] = [];
     let travel = 0;
+    let hold = 0;
     let lastPosition = -1;
     let frame = 0;
 
     function paint() {
       if (!archive || !stage || !track || !motion.matches || !travel) return;
-      const position = Math.max(0, Math.min(travel, -archive.getBoundingClientRect().top));
+      const position = Math.max(0, Math.min(travel, -archive.getBoundingClientRect().top - hold));
       if (position === lastPosition) return;
       lastPosition = position;
       track.style.transform = `translate3d(${-position}px, 0, 0)`;
@@ -54,7 +55,9 @@ export function usePosterTrack() {
       const firstCenter = cards[0].offsetLeft + cards[0].offsetWidth / 2;
       centers = cards.map(card => card.offsetLeft + card.offsetWidth / 2 - firstCenter);
       travel = centers[centers.length - 1];
-      archive.style.setProperty('--poster-travel', `${travel}px`);
+      // Give both end prints a short, fully centered view at the page transitions.
+      hold = Math.min(96, Math.round(stage.offsetHeight * .12));
+      archive.style.setProperty('--poster-travel', `${travel + hold * 2}px`);
       paint();
     };
     const schedule = () => {
@@ -69,7 +72,7 @@ export function usePosterTrack() {
       if (!motion.matches || !(card instanceof HTMLButtonElement) || !card.matches(':focus-visible')) return;
       const index = cards.indexOf(card);
       if (index < 0) return;
-      const top = window.scrollY + archive.getBoundingClientRect().top + centers[index];
+      const top = window.scrollY + archive.getBoundingClientRect().top + hold + centers[index];
       window.scrollTo({ top, behavior: 'instant' });
       paint();
     };

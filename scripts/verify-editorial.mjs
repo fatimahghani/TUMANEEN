@@ -733,7 +733,8 @@ async function checkProjectScrollInput(page, width) {
     if (phase === 'opening') await seekHeroScroll(page, .1);
     else if (phase === 'posters') {
       await page.locator('#posters').evaluate(async el => {
-        window.scrollTo({top:scrollY+el.getBoundingClientRect().top, behavior:'instant'});
+        const travel = el.offsetHeight-el.querySelector('.tm-poster-stage').offsetHeight;
+        window.scrollTo({top:scrollY+el.getBoundingClientRect().top+travel*.25, behavior:'instant'});
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
     } else await seekProjectGallery(section, phase === 'gallery' ? .1 : 1);
@@ -776,11 +777,28 @@ async function checkProjectScrollInput(page, width) {
 async function checkPosterDeck(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
   const archive = page.locator('#posters');
+  await Promise.all([
+    page.locator('.tm-camera-sequence[data-camera-mode="pan"]').waitFor(),
+    page.locator('#posters[data-layout="moving"]').waitFor(),
+  ]);
   const seek = fraction => archive.evaluate(async (section, fraction) => {
     const stage = section.querySelector('.tm-poster-stage');
-    const travel = section.offsetHeight - stage.offsetHeight;
-    window.scrollTo({top:scrollY + section.getBoundingClientRect().top + travel*fraction, behavior:'instant'});
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const destination = () => Math.round(scrollY + section.getBoundingClientRect().top +
+      (section.offsetHeight - stage.offsetHeight)*fraction);
+    let target = destination();
+    let settled = 0;
+    const deadline = performance.now()+5000;
+    window.scrollTo({top:target, behavior:'instant'});
+    while (settled < 4 && performance.now() < deadline) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const next = destination();
+      if (Math.abs(next-target) > 1 || Math.abs(scrollY-next) > 1) {
+        target = next;
+        settled = 0;
+        window.scrollTo({top:target, behavior:'instant'});
+      } else settled++;
+    }
+    if (settled < 4) throw new Error(`Poster deck failed to settle at ${fraction}: target=${target} scrollY=${scrollY}`);
   }, fraction);
   const read = () => archive.evaluate(section => {
     const stage = section.querySelector('.tm-poster-stage');
@@ -791,11 +809,12 @@ async function checkPosterDeck(page, width) {
       const rect = card.getBoundingClientRect();
       return {center:rect.left+rect.width/2, top:rect.top, bottom:rect.bottom, angle};
     });
-    return {cards, stageTop:stage.getBoundingClientRect().top, trackLeft:section.querySelector('.tm-poster-track').getBoundingClientRect().left,
+    const stageRect = stage.getBoundingClientRect();
+    return {cards, stageTop:stageRect.top, stageWidth:stageRect.width, stageCenter:stageRect.left+stageRect.width/2,
+      sectionTop:section.getBoundingClientRect().top, scrollY, trackLeft:section.querySelector('.tm-poster-track').getBoundingClientRect().left,
       overflow:document.documentElement.scrollWidth-innerWidth};
   });
   const {height} = page.viewportSize();
-  const visible = card => Math.abs(card.center-width/2) < 4 && card.top >= -1 && card.bottom <= height+1;
   const frames = [];
   for (const [name, progress] of [['first',0],['turn',.07],['middle',.5],['last',1],['return',.5]]) {
     await seek(progress);
@@ -805,7 +824,12 @@ async function checkPosterDeck(page, width) {
     if (name !== 'return') await page.screenshot({path:`editorial-snapshots/poster-deck-${width}-${name}.png`});
   }
   const [first, turning, middle, last, reverse] = frames;
-  assert(visible(first.cards[0]) && visible(last.cards.at(-1)), 'The opening and closing posters should be fully visible and centered');
+  for (const [name, frame, card] of [['first',first,first.cards[0]],['last',last,last.cards.at(-1)]]) {
+    const {stageWidth, stageCenter, stageTop, sectionTop, scrollY, trackLeft} = frame;
+    assert(Math.abs(stageWidth-width) < 2 && Math.abs(card.center-stageCenter) < 4 && card.top >= -1 && card.bottom <= height+1,
+      'The complete ' + name + ' print should be centered on arrival: ' +
+      JSON.stringify({width,height,stageWidth,stageCenter,stageTop,sectionTop,scrollY,trackLeft,card}));
+  }
   assert(first.trackLeft > turning.trackLeft+10 && turning.trackLeft > middle.trackLeft+10 && middle.trackLeft > last.trackLeft+10,
     'Vertical scroll should carry the poster track horizontally across the stage');
   assert(Math.abs(turning.cards[0].angle-first.cards[0].angle) > 1 && Math.abs(first.cards[0].angle) < 1 &&
@@ -814,9 +838,20 @@ async function checkPosterDeck(page, width) {
     Math.abs(card.center-reverse.cards[i].center) < 2 && Math.abs(card.angle-reverse.cards[i].angle) < .3),
     'Scrolling back should retrace the same poster positions and angles');
 
+  const insideHold = await archive.evaluate(section =>
+    32 / (section.offsetHeight-section.querySelector('.tm-poster-stage').offsetHeight));
+  for (const [progress, resting, index] of [[insideHold,first,0],[1-insideHold,last,last.cards.length-1]]) {
+    await seek(progress);
+    const within = await read();
+    assert(Math.abs(within.trackLeft-resting.trackLeft) < 2 &&
+      Math.abs(within.cards[index].center-resting.cards[index].center) < 2 &&
+      Math.abs(within.cards[index].angle-resting.cards[index].angle) < .3,
+      'Each end of the archive should briefly hold the full, upright poster');
+  }
   await seek(0);
   await page.locator('#project .tm-hung-footer button').focus({preventScroll:true});
   const buttons = archive.locator('.tm-poster-card');
+  const centeredStops = [];
   for (let index = 0; index < await buttons.count(); index++) {
     await page.keyboard.press('Tab');
     await page.waitForFunction(index => {
@@ -825,6 +860,8 @@ async function checkPosterDeck(page, width) {
       return document.activeElement === card && Math.abs(rect.left+rect.width/2-innerWidth/2) < 4 &&
         card.contains(document.elementFromPoint(rect.left+rect.width/2, rect.top+rect.height/2));
     }, index);
+    if (index < 2) centeredStops.push(await archive.evaluate(section =>
+      -section.getBoundingClientRect().top / (section.offsetHeight-section.querySelector('.tm-poster-stage').offsetHeight)));
   }
   const finalCard = buttons.last();
   await page.keyboard.press('Enter');
@@ -844,7 +881,7 @@ async function checkPosterDeck(page, width) {
   if (width === 1440 && spawnSync('ffmpeg', ['-version'], {stdio:'ignore'}).status === 0) {
     const images = [];
     for (let i = 0; i <= 24; i++) {
-      await seek(i / (24 * 7));
+      await seek(centeredStops[0]+(centeredStops[1]-centeredStops[0])*i/24);
       images.push(await page.screenshot({type:'jpeg',quality:75}));
     }
     const capture = spawnSync('ffmpeg', ['-hide_banner','-loglevel','error','-y','-framerate','12',
