@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { ArrowDownRight, Check, Copy, Mail } from 'lucide-react';
 
 interface AboutSectionProps {
-  onContactClick?: () => void;
+  onStartProject: (trigger: HTMLButtonElement) => void;
 }
 
-export const AboutSection: React.FC<AboutSectionProps> = ({ onContactClick }) => {
+export const AboutSection: React.FC<AboutSectionProps> = ({ onStartProject }) => {
   const [emailCopied, setEmailCopied] = useState<boolean>(false);
   const designerEmail = 'naqloonstudio@gmail.com';
 
@@ -64,10 +64,13 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onContactClick }) =>
             <div className="pt-2 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
               <button
                 type="button"
-                onClick={onContactClick}
+                id="tm-start-project"
+                aria-haspopup="dialog"
+                aria-controls="contact-form"
+                onClick={event => onStartProject(event.currentTarget)}
                 className="px-6 py-3.5 sm:py-3 bg-[#5D182B] hover:bg-[#945640] text-[#F0E4D2] text-xs font-mono uppercase tracking-wider transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
-                <span>Get in touch</span>
+                <span>Start a project</span>
                 <ArrowDownRight className="w-4 h-4" />
               </button>
 

@@ -238,8 +238,17 @@ async function checkComet() {
   await page.mouse.move(-4, -4);
   assert.equal(await page.locator('html[data-tm-comet-active]').count(), 0, 'Leaving the page should restore the native cursor');
 
-  const field = page.locator('#contact-form input[type="text"]');
-  await field.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+  await page.locator('#about').getByRole('button', {name:'Start a project'}).evaluate(button => button.click());
+  await page.clock.runFor(160);
+  const dialog = page.getByRole('dialog', {name:'Start a project'});
+  const close = dialog.getByRole('button', {name:'Close project inquiry'});
+  const closeBox = await close.boundingBox();
+  await page.mouse.move(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2);
+  await page.clock.runFor(160);
+  assert.notEqual(await close.evaluate(el => getComputedStyle(el).cursor), 'none',
+    'Top-layer dialog buttons should keep a visible native cursor');
+  const field = dialog.getByLabel('Name', {exact:true});
+  await field.evaluate(el => el.scrollIntoView({block:'nearest', behavior:'instant'}));
   const fieldBox = await field.boundingBox();
   await page.mouse.move(fieldBox.x + fieldBox.width / 2, fieldBox.y + fieldBox.height / 2);
   await page.clock.runFor(320);
@@ -1033,6 +1042,91 @@ async function checkProcessSequence(page, width) {
     'Continued scrolling should move Process fully offscreen and reveal About: '+JSON.stringify(released));
 }
 
+async function checkInquiry(page, width) {
+  const about = page.locator('#about');
+  const start = about.getByRole('button', {name:'Start a project', exact:true});
+  const dialog = page.getByRole('dialog', {name:'Start a project', exact:true});
+  const close = dialog.getByRole('button', {name:'Close project inquiry'});
+  const menu = page.getByRole('button', {name:'Open navigation', exact:true});
+  assert.equal(await page.locator('section#contact-form').count(), 0, 'The inquiry should open from About');
+  assert.equal(await dialog.isVisible(), false);
+  await about.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  await start.evaluate(el => el.scrollIntoView({block:'nearest', behavior:'instant'}));
+  await page.screenshot({path:`editorial-snapshots/inquiry-${width}-about.png`});
+  await start.click();
+  await dialog.waitFor();
+  assert(await dialog.evaluate(el => el.matches(':modal') && el.contains(document.activeElement)),
+    'Opening the inquiry should move focus inside a modal dialog');
+  await page.screenshot({path:`editorial-snapshots/inquiry-${width}-open.png`});
+
+  const form = dialog.locator('form');
+  const name = form.getByLabel('Name', {exact:true});
+  const email = form.getByLabel('Email', {exact:true});
+  assert.equal(await form.evaluate(el => el.checkValidity()), false, 'An empty inquiry should fail validation');
+  await name.fill('Preview');
+  await email.fill('invalid');
+  assert.equal(await form.evaluate(el => el.checkValidity()), false, 'An invalid email should fail validation');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(() => document.querySelector('#about').contains(document.activeElement));
+  assert(await start.evaluate(el => el === document.activeElement), 'Escape should return to the About button');
+
+  await menu.click();
+  await page.getByRole('navigation', {name:'Portfolio navigation'}).getByRole('button', {name:'Contact', exact:true}).click();
+  await dialog.waitFor();
+  assert.equal(await name.inputValue(), 'Preview', 'Reopening the inquiry should retain its draft');
+  if (width === 1440) {
+    const box = await dialog.boundingBox();
+    await page.mouse.click(box.x / 2, box.y + box.height / 2);
+  } else {
+    await close.click();
+  }
+  await dialog.waitFor({state:'hidden'});
+
+  const packaging = page.getByRole('button', {name:'Inquire about Packaging Design'});
+  await packaging.click();
+  await dialog.waitFor();
+  assert.equal(await form.getByRole('button', {name:'Packaging', exact:true}).getAttribute('aria-pressed'), 'true',
+    'Service inquiries should open with the chosen project type');
+  await email.fill('preview@example.com');
+  assert.equal(await form.evaluate(el => el.checkValidity()), true, 'The required inquiry fields should accept valid input');
+
+  // Exercise retry and confirmation without delivering a live inquiry.
+  const payloads = [];
+  await page.route('https://formsubmit.co/ajax/**', async route => {
+    payloads.push(route.request().postDataJSON());
+    await route.fulfill({status:200, json:{success:payloads.length > 1 ? 'true' : 'false'}});
+  });
+  const send = form.getByRole('button', {name:'Send inquiry', exact:true});
+  await send.click();
+  await dialog.getByRole('alert').waitFor();
+  assert.equal(await email.inputValue(), 'preview@example.com', 'The failed draft should remain available to retry');
+  await send.click();
+  await dialog.getByRole('button', {name:'Write another note'}).click();
+  assert.equal(payloads.length, 2);
+  assert.equal(payloads[1].email, 'preview@example.com');
+  assert.match(payloads[1].scope, /Packaging/);
+  await close.click();
+  await dialog.waitFor({state:'hidden'});
+  await page.unroute('https://formsubmit.co/ajax/**');
+
+  if (width === 1440) {
+    const cover = page.getByRole('button', {name:'Open LUMERA case study', exact:true});
+    await cover.click();
+    await page.locator('.tm-case-modal').getByRole('button', {name:'Inquire', exact:true}).first().click();
+    await dialog.waitFor();
+    assert.equal(await form.getByRole('button', {name:'Packaging', exact:true}).getAttribute('aria-pressed'), 'true');
+    assert.match(await form.locator('textarea').inputValue(), /LUMERA/);
+    await close.click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Open LUMERA case study');
+    await page.goto(base+'#contact-form');
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForURL('**/#about');
+    await page.waitForFunction(() => document.activeElement?.id === 'tm-start-project');
+  }
+}
+
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -1049,7 +1143,7 @@ async function checkChapters(page, width) {
   });
   assert.equal(surface.color, paper, 'The cover should establish the warm paper color at '+width+'px: '+JSON.stringify(surface));
   assert(surface.grain.includes('data:image/svg+xml'), 'The paper should have a fine printed grain');
-  const chapters = ['project', 'posters', 'process', 'about', 'services', 'contact-form'];
+  const chapters = ['project', 'posters', 'process', 'about', 'services'];
   const orbitSources = new Set();
   const menu = page.getByRole('button', {name:'Open navigation', exact:true});
   const initialMenu = await menu.boundingBox();
@@ -1142,16 +1236,7 @@ async function checkChapters(page, width) {
   assert.equal(await page.locator('.tm-service-card .tm-service-summary').count(), 4,
     'Each design service should have a single summary');
 
-  const form = page.locator('#contact-form form');
-  await page.getByRole('button', {name:'Inquire about Packaging Design'}).click();
-  assert.equal(await form.getByRole('button', {name:'Packaging', exact:true}).getAttribute('aria-pressed'), 'true',
-    'The project form should select the service the visitor chose');
-  assert.equal(await form.evaluate(el => el.checkValidity()), false, 'An empty inquiry should fail validation');
-  await form.locator('input[type="text"]').fill('Preview');
-  await form.locator('input[type="email"]').fill('invalid');
-  assert.equal(await form.evaluate(el => el.checkValidity()), false, 'An invalid email should fail validation');
-  await form.locator('input[type="email"]').fill('preview@example.com');
-  assert.equal(await form.evaluate(el => el.checkValidity()), true, 'The required inquiry fields should accept valid input');
+  await checkInquiry(page, width);
 
   const posterCards = page.locator('#posters .tm-poster-card');
   const viewer = page.locator('.tm-ma-viewer-panel');
@@ -1391,7 +1476,7 @@ try {
     await page.keyboard.press('Escape');
     assert(await menu.evaluate(el => document.activeElement === el), 'Escape should return focus to the menu toggle');
     assert.equal(await page.locator('.tm-explorer-nav').count(),0,'Escape failed');
-    const chapterIds = ['home','project','posters','process','about','services','contact-form'];
+    const chapterIds = ['home','project','posters','process','about','services'];
     const renderedChapters = await page.locator(chapterIds.map(id => '#'+id).join(',')).evaluateAll(nodes => nodes.map(el => el.id));
     assert.deepEqual(renderedChapters, chapterIds, 'Projects should follow the cover, then posters and process');
     const posterSources = await page.locator('#posters .tm-poster-card img').evaluateAll(images => images.map(image => image.src));

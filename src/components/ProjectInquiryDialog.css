@@ -1,0 +1,100 @@
+/* Lock the document while leaving the sheet scrollable on short screens. */
+html:has(.tm-inquiry-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
+
+.tm-inquiry-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 0;
+  width: min(35rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--tm-burgundy);
+  color: var(--tm-ink);
+  background: var(--tm-ivory) var(--tm-grain) repeat;
+  box-shadow: 0 12px 50px #1e151535;
+}
+.tm-inquiry-dialog::backdrop { background: rgb(29 23 21 / .68); }
+
+.tm-inquiry-sheet { padding: clamp(1.1rem, 3vw, 2rem); }
+.tm-inquiry-header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.tm-inquiry-dialog h2 {
+  margin: 0;
+  color: var(--tm-burgundy);
+  font: 600 var(--tm-heading-size)/1.15 var(--tm-headline);
+  letter-spacing: -.035em;
+}
+.tm-inquiry-close, .tm-inquiry-copy { display: grid; place-items: center; color: var(--tm-burgundy); }
+.tm-inquiry-close { width: 2.75rem; height: 2.75rem; margin-right: -.45rem; }
+.tm-inquiry-close:hover, .tm-inquiry-copy:hover { background: var(--tm-blush); }
+.tm-inquiry-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-bottom: .85rem;
+  margin-bottom: 1.2rem;
+  border-bottom: 1px solid var(--tm-rule-dark);
+  color: var(--tm-muted);
+  font-size: .875rem;
+}
+.tm-inquiry-email a { color: var(--tm-burgundy); text-decoration: underline; text-underline-offset: .2em; }
+.tm-inquiry-copy { width: 2rem; height: 2rem; }
+.tm-inquiry-copy-status { font-size: .8rem; }
+.tm-inquiry-form, .tm-inquiry-result { display: grid; gap: 1.1rem; }
+.tm-inquiry-form :is(label, legend) { color: var(--tm-ink); font-size: .9rem; font-weight: 500; }
+.tm-inquiry-form label { display: grid; align-content: start; gap: .35rem; }
+.tm-inquiry-form fieldset { min-width: 0; padding: 0; border: 0; }
+.tm-inquiry-form legend { margin-bottom: .45rem; }
+.tm-inquiry-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; }
+.tm-inquiry-types button, .tm-inquiry-form :is(input, textarea) {
+  min-width: 0;
+  border: 1px solid var(--tm-rule-dark);
+  border-radius: 0;
+}
+.tm-inquiry-types button { min-height: 2.75rem; padding: .35rem; font-size: .875rem; }
+.tm-inquiry-types button[aria-pressed="true"], .tm-inquiry-action {
+  background: var(--tm-burgundy);
+  color: var(--tm-blush);
+  border-color: var(--tm-burgundy);
+}
+.tm-inquiry-types button[aria-pressed="false"]:hover { border-color: var(--tm-burgundy); }
+.tm-inquiry-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.tm-inquiry-form :is(input, textarea) {
+  width: 100%;
+  padding: .65rem .75rem;
+  background: var(--tm-blush);
+  color: var(--tm-ink);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.tm-inquiry-form textarea { resize: vertical; }
+.tm-inquiry-form textarea::placeholder { color: var(--tm-muted); }
+.tm-inquiry-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-height: 2.9rem;
+  padding: .65rem 1rem;
+  font-size: .95rem;
+  font-weight: 500;
+}
+.tm-inquiry-action:hover { background: var(--tm-ink); }
+.tm-inquiry-form :disabled { opacity: .7; }
+.tm-inquiry-dialog :is(button, a) { cursor: pointer; }
+.tm-inquiry-dialog :focus-visible { outline: 2px solid var(--tm-burgundy); outline-offset: 2px; }
+.tm-inquiry-error { color: var(--tm-burgundy); font-size: .9rem; }
+.tm-inquiry-result h3 { font: 500 1.3rem/1.3 var(--tm-headline); color: var(--tm-burgundy); }
+.tm-inquiry-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .6rem 1rem; font-size: .9rem; }
+.tm-inquiry-result dt { color: var(--tm-muted); }
+.tm-inquiry-result dd { overflow-wrap: anywhere; white-space: pre-wrap; }
+@media (max-width: 440px) {
+  .tm-inquiry-details { grid-template-columns: minmax(0, 1fr); }
+  .tm-inquiry-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tm-inquiry-form { gap: .9rem; }
+}

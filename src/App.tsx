@@ -21,6 +21,7 @@ import { ProjectsSection } from './components/ProjectsSection';
 import { PosterSection } from './components/PosterSection';
 import { AboutSection } from './components/AboutSection';
 import { ServicesSection } from './components/ServicesSection';
+import { ProjectInquiryDialog } from './components/ProjectInquiryDialog';
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<ChapterId>('home');
@@ -28,10 +29,10 @@ export default function App() {
   const caseStudyTrigger = useRef<HTMLElement | null>(null);
   const [isAllProjectsOpen, setIsAllProjectsOpen] = useState<boolean>(false);
 
-  const [clientName, setClientName] = useState<string>('');
-  const [clientEmail, setClientEmail] = useState<string>('');
-  const [projectNotes, setProjectNotes] = useState<string>('');
-  const [inquirySubmitted, setInquirySubmitted] = useState<boolean>(false);
+  const [inquiryOpen, setInquiryOpen] = useState(false);
+  const inquiryTrigger = useRef<HTMLElement | null>(null);
+  const [serviceId, setServiceId] = useState('brand-identity');
+  const [projectNotes, setProjectNotes] = useState('');
 
   // Brief ink-page transition when navigating between editorial chapters
   const [activeTransitionKey, setActiveTransitionKey] = useState<number | null>(null);
@@ -123,8 +124,7 @@ export default function App() {
           const top = documentTop(el);
           window.scrollTo({ top, behavior: 'auto' });
         }
-        const wrapperId = sectionId === 'contact-form' ? 'services' : sectionId;
-        setRevealedSection({ id: wrapperId, key: transitionKey });
+        setRevealedSection({ id: sectionId, key: transitionKey });
       }, 16);
 
       // Clear overlay right after the quick center reveal completes
@@ -141,16 +141,46 @@ export default function App() {
     [clearTransitionTimers]
   );
 
+  const openInquiry = useCallback((trigger: HTMLElement | null) => {
+    inquiryTrigger.current = trigger;
+    setInquiryOpen(true);
+  }, []);
+
+  const closeInquiry = useCallback(() => {
+    setInquiryOpen(false);
+    if (window.location.hash === '#contact-form') {
+      window.history.replaceState(window.history.state, '', '#about');
+    }
+    const trigger = inquiryTrigger.current;
+    requestAnimationFrame(() => {
+      const target = trigger?.isConnected ? trigger : document.getElementById('tm-start-project');
+      target?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  // The previous contact chapter was a bookmarkable destination.
+  useEffect(() => {
+    const followContactLink = (event?: HashChangeEvent) => {
+      if (window.location.hash === '#contact-form') {
+        const trigger = document.getElementById('tm-start-project');
+        trigger?.scrollIntoView({ block: 'center', behavior: 'instant' });
+        openInquiry(trigger);
+      } else if (event && new URL(event.oldURL).hash === '#contact-form') {
+        setInquiryOpen(false);
+      }
+    };
+    followContactLink();
+    window.addEventListener('hashchange', followContactLink);
+    return () => window.removeEventListener('hashchange', followContactLink);
+  }, [openInquiry]);
+
   const handleSelectScopeFromModal = (discipline: ProjectDiscipline, projectTitle: string) => {
     setSelectedProjectId(null);
-    setProjectNotes(`Inquiring about a ${discipline} project similar to "${projectTitle}".`);
-    scrollToSection('contact-form');
-  };
-
-  const handleFormSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!clientName.trim() || !clientEmail.trim()) return;
-    setInquirySubmitted(true);
+    if (discipline === 'Packaging') setServiceId('packaging-design');
+    else if (discipline === 'Brand Identity') setServiceId('brand-identity');
+    const brief = `Inquiring about a ${discipline} project similar to "${projectTitle}".`;
+    setProjectNotes(previous => previous.includes(brief) ? previous : [previous.trim(), brief].filter(Boolean).join('\n\n'));
+    openInquiry(caseStudyTrigger.current);
   };
 
   return (
@@ -171,7 +201,12 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      <PortfolioMenu activeChapter={activeNav} disabled={!!selectedProjectId || isAllProjectsOpen} onNavigate={scrollToSection} />
+      <PortfolioMenu
+        activeChapter={activeNav}
+        disabled={!!selectedProjectId || isAllProjectsOpen}
+        onNavigate={scrollToSection}
+        onContact={openInquiry}
+      />
 
       <main className="flex-1" inert={!!selectedProjectId}>
         <OpeningCamera home={
@@ -193,24 +228,29 @@ export default function App() {
 
         {/* 5. ABOUT ME SECTION (04 · THE DESIGNER) */}
         <div className={revealedSection?.id === 'about' ? 'section-reveal-active' : undefined}>
-          <AboutSection onContactClick={() => scrollToSection('contact-form')} />
+          <AboutSection onStartProject={openInquiry} />
         </div>
 
-        {/* 6. SERVICES & STUDIO INQUIRY FINALE (05 · CAPABILITIES & 06 · INITIATE A PROJECT) */}
         <div className={revealedSection?.id === 'services' ? 'section-reveal-active' : undefined}>
           <ServicesSection
-            clientName={clientName}
-            setClientName={setClientName}
-            clientEmail={clientEmail}
-            setClientEmail={setClientEmail}
-            projectNotes={projectNotes}
-            setProjectNotes={setProjectNotes}
-            inquirySubmitted={inquirySubmitted}
-            setInquirySubmitted={setInquirySubmitted}
-            onSubmitInquiry={handleFormSubmit}
+            serviceId={serviceId}
+            onSelectService={setServiceId}
+            onInquire={(id, trigger) => {
+              setServiceId(id);
+              openInquiry(trigger);
+            }}
           />
         </div>
       </main>
+
+      <ProjectInquiryDialog
+        open={inquiryOpen}
+        onClose={closeInquiry}
+        serviceId={serviceId}
+        onSelectService={setServiceId}
+        projectNotes={projectNotes}
+        setProjectNotes={setProjectNotes}
+      />
 
       <CaseStudyModal
         project={activeModalProject}
