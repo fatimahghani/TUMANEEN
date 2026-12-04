@@ -896,14 +896,19 @@ async function checkPosterDeck(page, width) {
       getComputedStyle(card).transform === 'none' && card.getBoundingClientRect().right <= innerWidth+1)),
       'Short landscape screens should use the readable, untransformed grid');
     await page.setViewportSize({width,height});
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tm-poster-stage')).position === 'sticky');
+    await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'pan' &&
+      document.querySelector('#posters').dataset.layout === 'moving' &&
+      getComputedStyle(document.querySelector('.tm-poster-stage')).position === 'sticky');
   }
 }
 
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="native"]').waitFor();
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'native' &&
+    document.querySelector('#posters').dataset.layout === 'grid');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const paper = 'rgb(241, 226, 206)';
   const surface = await page.locator('.tm-explorer-hero').evaluate(hero => {
     const style = getComputedStyle(hero);
