@@ -318,6 +318,6 @@
 @media (prefers-reduced-motion: reduce) {
   .tm-site *,
   .tm-site *::before,
-  .tm-site *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+  .tm-site *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
   .tm-page-turn-flash { display: none; }
 }

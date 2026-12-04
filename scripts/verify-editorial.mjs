@@ -1047,7 +1047,7 @@ async function checkChapters(page, width) {
     const style = getComputedStyle(hero);
     return {color:style.backgroundColor, grain:style.backgroundImage, size:style.backgroundSize, repeat:style.backgroundRepeat};
   });
-  assert.equal(surface.color, paper, 'The cover should establish the warm paper color');
+  assert.equal(surface.color, paper, 'The cover should establish the warm paper color at '+width+'px: '+JSON.stringify(surface));
   assert(surface.grain.includes('data:image/svg+xml'), 'The paper should have a fine printed grain');
   const chapters = ['project', 'posters', 'process', 'about', 'services', 'contact-form'];
   const orbitSources = new Set();
