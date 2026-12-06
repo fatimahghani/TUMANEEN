@@ -27,33 +27,8 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
 
   return (
     <section id="about" className="tm-about" aria-labelledby="tm-about-title">
-      <div className="tm-about-bio">
-        <h2 id="tm-about-title">About Fatimah</h2>
-        <p>I’m Fatimah Ghani, a graphic designer. I make identities, packaging and posters shaped by type and culture.</p>
-        <div className="tm-about-actions">
-          <button
-            type="button"
-            id="tm-start-project"
-            className="tm-about-start"
-            aria-haspopup="dialog"
-            aria-controls="contact-form"
-            onClick={event => onStartProject(event.currentTarget)}
-          >
-            Start a project <ArrowDownRight size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="tm-about-email"
-            aria-label={emailCopied ? 'Email copied' : 'Copy ' + designerEmail}
-            onClick={event => handleCopyEmail(event.currentTarget)}
-          >
-            {designerEmail}
-            {emailCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-      <figure className="tm-about-print">
-        <div className="tm-about-artwork">
+      <div className="tm-about-spread">
+        <figure className="tm-about-print">
           <img
             src={`${import.meta.env.BASE_URL}assets/aistudio/wajood_ac0f25c9.jpg`}
             alt="Wajood, Fatimah Ghani's original Urdu poetic editorial poster"
@@ -62,9 +37,34 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
             loading="lazy"
             decoding="async"
           />
+          <figcaption>Wajood · Urdu poster study</figcaption>
+        </figure>
+        <div className="tm-about-bio">
+          <h2 id="tm-about-title">About Fatimah</h2>
+          <p>I’m Fatimah Ghani, a graphic designer. I make identities, packaging and posters shaped by type and culture.</p>
+          <div className="tm-about-actions">
+            <button
+              type="button"
+              id="tm-start-project"
+              className="tm-about-start"
+              aria-haspopup="dialog"
+              aria-controls="contact-form"
+              onClick={event => onStartProject(event.currentTarget)}
+            >
+              Start a project <ArrowDownRight size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="tm-about-email"
+              aria-label={emailCopied ? 'Email copied' : 'Copy ' + designerEmail}
+              onClick={event => handleCopyEmail(event.currentTarget)}
+            >
+              {designerEmail}
+              {emailCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
-        <figcaption>Wajood · Urdu poster study</figcaption>
-      </figure>
+      </div>
     </section>
   );
 }
