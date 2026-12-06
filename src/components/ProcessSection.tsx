@@ -150,23 +150,8 @@ export function ProcessSection() {
   return (
     <section ref={sectionRef} id="process" className="tm-process" aria-labelledby="tm-process-title"
       data-active-step={activeStep + 1} style={{ '--process-steps': STEPS.length } as CSSProperties}>
+      <h2 id="tm-process-title" className="sr-only">Process</h2>
       <div ref={stageRef} className="tm-process-stage">
-        <header className="tm-process-header">
-          <h2 id="tm-process-title">Process</h2>
-          <div className="tm-process-controls">
-            <button type="button" aria-label="Previous process step"
-              disabled={activeStep === 0} onClick={() => goTo(activeStep - 1)}>
-              <ArrowLeft size={18} aria-hidden="true" />
-            </button>
-            <span className="tm-process-count" aria-live="polite" aria-atomic="true">
-              <span className="sr-only">Step </span>{stepNumber(activeStep + 1)} / {stepNumber(STEPS.length)}
-            </span>
-            <button type="button" aria-label="Next process step"
-              disabled={activeStep === LAST_STEP} onClick={() => goTo(activeStep + 1)}>
-              <ArrowRight size={18} aria-hidden="true" />
-            </button>
-          </div>
-        </header>
         <div className="tm-process-window">
           <div ref={trackRef} className="tm-process-track">
             {STEPS.map(step => (
@@ -185,7 +170,20 @@ export function ProcessSection() {
             ))}
           </div>
         </div>
-        <div className="tm-process-progress" aria-hidden="true"><span /></div>
+        <div className="tm-process-controls">
+          <div className="tm-process-progress" aria-hidden="true"><span /></div>
+          <button type="button" aria-label="Previous process step"
+            disabled={activeStep === 0} onClick={() => goTo(activeStep - 1)}>
+            <ArrowLeft size={18} aria-hidden="true" />
+          </button>
+          <span className="tm-process-count" aria-live="polite" aria-atomic="true">
+            <span className="sr-only">Step </span>{stepNumber(activeStep + 1)} / {stepNumber(STEPS.length)}
+          </span>
+          <button type="button" aria-label="Next process step"
+            disabled={activeStep === LAST_STEP} onClick={() => goTo(activeStep + 1)}>
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </section>
   );

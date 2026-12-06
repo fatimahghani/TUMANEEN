@@ -918,7 +918,9 @@ async function checkPosterDeck(page, width) {
 
 async function checkProcessSequence(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
-  const section = page.locator('#process');
+  const section = page.getByRole('region', {name:'Process', exact:true});
+  assert.equal(await section.getByRole('heading', {level:2, name:'Process', exact:true}).count(), 1,
+    'Process should retain its accessible chapter heading');
   const frames = section.locator('.tm-process-frame');
   assert.equal(await section.locator('video').count(), 0, 'Process should use still images throughout');
   assert.equal(await frames.count(), 5);
@@ -945,14 +947,17 @@ async function checkProcessSequence(page, width) {
   await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '1' &&
     getComputedStyle(document.querySelector('.tm-process-stage')).position === 'sticky');
   const opening = await geometry();
-  const {stage, window:photoWindow} = await section.evaluate(el => {
+  const {stage, window:photoWindow, controls} = await section.evaluate(el => {
     const rect = selector => el.querySelector(selector).getBoundingClientRect().toJSON();
-    return {stage:rect('.tm-process-stage'),window:rect('.tm-process-window')};
+    return {stage:rect('.tm-process-stage'),window:rect('.tm-process-window'),controls:rect('.tm-process-controls')};
   });
   assert(Math.abs(stage.left)<2 && Math.abs(stage.top)<2 && Math.abs(stage.right-width)<2 &&
     Math.abs(stage.bottom-height)<2, 'The sticky Process stage should fill the viewport');
-  assert(['left','top','right','bottom'].every(edge => Math.abs(opening[0][edge]-photoWindow[edge])<2),
-    'Process should open with the first frame filling its photograph window');
+  assert(['left','top','right','bottom'].every(edge =>
+    Math.abs(opening[0][edge]-stage[edge])<2 && Math.abs(photoWindow[edge]-stage[edge])<2),
+    'The first Process image should fill the viewport from its top edge');
+  assert(controls.width>0 && controls.height>0 && controls.top>height/2 && controls.bottom<=height+1,
+    'Process navigation should sit over the lower part of the image');
   await images.first().evaluate(image => image.decode());
   await page.screenshot({path:`editorial-snapshots/process-${width}-discovery.png`});
 
@@ -989,6 +994,9 @@ async function checkProcessSequence(page, width) {
     assert([info.title,info.description].every(box => box.width>0 && box.height>0 &&
       box.left>=-1 && box.right<=width+1 && box.top>=-1 && box.bottom<=height+1),
       'The current step’s name and description should be entirely visible');
+    assert([info.title,info.description].every(box => box.bottom<=controls.top+1 ||
+      box.right<=controls.left+1 || box.left>=controls.right-1),
+      'Process captions should clear the navigation controls');
     assert((await section.locator('.tm-process-count').innerText()).includes(String(i+1).padStart(2,'0')+' / 05'),
       'The visible step count should follow scrolling');
     const progress = await section.locator('.tm-process-progress').evaluate(bar =>
@@ -1218,7 +1226,6 @@ async function checkChapters(page, width) {
       header.width <= 64 && header.height <= 64 && await menu.getAttribute('aria-expanded') === 'false',
       'The closed menu should keep the same compact corner button in ' + id);
     const presentation = await section.evaluate(el => {
-      const heading = el.querySelector('h2');
       const bounds = el.getBoundingClientRect();
       const tone = (value, background) => {
         const ctx = document.createElement('canvas').getContext('2d');
@@ -1242,7 +1249,11 @@ async function checkChapters(page, width) {
       };
       const backgroundLayer = el.id === 'project' ? el.querySelector('.tm-hung-shell') : el;
       const orbitStyle = getComputedStyle(backgroundLayer, '::before');
-      const headings = [...el.querySelectorAll('h2,h3')].filter(title => title.getClientRects().length);
+      const headings = [...el.querySelectorAll('h2,h3')].filter(title => {
+        const rect = title.getBoundingClientRect();
+        return rect.width>1 && rect.height>1;
+      });
+      const heading = el.id === 'process' ? el.querySelector('.tm-process-caption h3') : el.querySelector('h2');
       return {surface:{color:background, grain:style.backgroundImage, size:style.backgroundSize, repeat:style.backgroundRepeat},
         contrast:contrast(getComputedStyle(heading).color, background), font:getComputedStyle(heading).fontFamily,
         titleSize:parseFloat(getComputedStyle(heading).fontSize),
@@ -1253,11 +1264,17 @@ async function checkChapters(page, width) {
         left: bounds.left, right: bounds.right, overflow: document.documentElement.scrollWidth - innerWidth};
     });
     assert.deepEqual(presentation.surface, surface, id + ' must use the same paper color and grain as the cover');
-    assert.equal(presentation.h2Count, 1, id + ' should have one visible section heading');
+    assert.equal(presentation.h2Count, id === 'process' ? 0 : 1, id + ' visible chapter headings');
     assert(presentation.titleSize >= 24 && presentation.largestHeading <= 32.1,
       id + ' heading sizes should be readable and restrained: ' + JSON.stringify(presentation));
     assert(presentation.font.includes('Bodoni Moda'), id + ' chapter typography');
-    assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
+    if (id === 'process') {
+      const imageStart = await section.locator('.tm-process-frame img').first().boundingBox();
+      const start = await section.boundingBox();
+      assert(Math.abs(imageStart.y-start.y)<2, 'The reduced-motion Process stack should start directly with its first image');
+    } else {
+      assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
+    }
     if (id === 'project') {
       assert(!presentation.orbitVisible && presentation.orbitImage === 'none',
         'Projects should use plain paper without the circular galaxy image');
