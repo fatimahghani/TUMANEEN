@@ -3,31 +3,9 @@
   color: var(--tm-ink);
 }
 
-.tm-process-header {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-  min-height: 4.25rem;
-  padding: .65rem var(--tm-gutter) .65rem max(4.35rem, var(--tm-gutter));
-  background: var(--tm-ivory) var(--tm-grain) repeat;
-  background-size: 160px 160px;
-}
-
-.tm-process-header h2 {
-  margin: 0;
-}
-
-.tm-process-controls,
-.tm-process-progress {
-  display: none;
-}
-
 .tm-process-controls {
-  align-items: center;
-  gap: .25rem;
+  display: none;
+  color: var(--tm-blush);
 }
 
 .tm-process-controls button {
@@ -37,7 +15,7 @@
   height: 2.75rem;
   border: 1px solid transparent;
   border-radius: 50%;
-  color: var(--tm-ink);
+  color: inherit;
   background: transparent;
   cursor: pointer;
 }
@@ -47,14 +25,13 @@
 }
 @media (hover: hover) {
   .tm-process-controls button:enabled:hover {
-    border-color: var(--tm-rule-dark);
-    color: var(--tm-burgundy);
+    border-color: currentColor;
   }
 }
+.tm-site .tm-process-controls button:focus-visible { outline-color: currentColor; }
 
 .tm-process-count {
   min-width: 3.6rem;
-  color: var(--tm-burgundy);
   font: 500 .88rem/1 var(--tm-caption);
   font-variant-numeric: lining-nums tabular-nums;
   text-align: center;
@@ -149,9 +126,6 @@
   .tm-site .tm-process-caption p {
     justify-self: start;
   }
-  .tm-process-controls {
-    gap: 0;
-  }
   .tm-process-count {
     min-width: 2.85rem;
   }
@@ -167,12 +141,19 @@
     top: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     height: 100svh;
     overflow: clip;
   }
   .tm-process-controls {
+    position: absolute;
+    z-index: 2;
+    inset: auto var(--tm-gutter) max(.5rem, env(safe-area-inset-bottom));
     display: flex;
+    align-items: center;
+  }
+  .tm-process-caption {
+    padding-bottom: calc(3.85rem + env(safe-area-inset-bottom));
   }
   .tm-process-window {
     position: relative;
@@ -190,13 +171,9 @@
     height: 100%;
   }
   .tm-process-progress {
-    position: absolute;
-    z-index: 2;
-    right: var(--tm-gutter);
-    bottom: max(1.15rem, calc(.4rem + env(safe-area-inset-bottom)));
-    left: var(--tm-gutter);
-    display: block;
+    flex: 1;
     height: 2px;
+    margin-right: 1rem;
     background: #fbf0e04a;
     pointer-events: none;
   }
