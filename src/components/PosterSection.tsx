@@ -79,15 +79,6 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
       '“Nothing is quite what it seems” — atmospheric motion blur and repeating typographic echoes in deep noir.',
     aspect: 0.759,
   },
-  {
-    src: `${BASE_URL}assets/aistudio/Trying_New_Things__A_Designer_s_Collage_a361d455.jpg`,
-    roman: 'I',
-    name: 'Trying New Things',
-    project: 'Mixed Media · Designer Manifesto',
-    description:
-      'Tactile torn-paper collage, archival photography, and botanical specimens exploring identity and visual stories.',
-    aspect: 0.8,
-  },
 ];
 
 export const PosterSection: React.FC = () => {

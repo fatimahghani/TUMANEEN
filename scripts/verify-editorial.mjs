@@ -1554,8 +1554,9 @@ try {
     const renderedChapters = await page.locator(chapterIds.map(id => '#'+id).join(',')).evaluateAll(nodes => nodes.map(el => el.id));
     assert.deepEqual(renderedChapters, chapterIds, 'The cover should lead into Projects, Posters, Process and About');
     const posterSources = await page.locator('#posters .tm-poster-card img').evaluateAll(images => images.map(image => image.src));
-    assert.equal(posterSources.length, 8, 'Render all eight poster cards');
-    assert.equal(new Set(posterSources).size, 8, 'Each card should feature a different original poster');
+    assert.equal(posterSources.length, 7, 'Render all seven poster cards');
+    assert.equal(new Set(posterSources).size, posterSources.length, 'Each card should feature a different original poster');
+    assert.equal(await page.locator('#posters .tm-poster-title').last().innerText(), 'Reality · Vol. 01');
     assert.equal(await page.locator('.tm-hung-study').count(),4,'Case studies changed');
     assert.equal(await page.locator('#project .tm-hung-clip, #project .tm-hung-wire').count(),0,
       'Project boxes should have no hanging hardware');
