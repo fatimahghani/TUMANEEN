@@ -1144,6 +1144,18 @@ async function checkEnding(page, width) {
   const height = page.viewportSize().height;
   assert(Math.abs(aboutBounds.y)<2 && Math.abs(aboutBounds.x)<2 && Math.abs(aboutBounds.width-width)<2 &&
     aboutBounds.height >= height-1, 'About should fill the viewport on entry: '+JSON.stringify(aboutBounds));
+  const print = await about.locator('.tm-about-print').boundingBox();
+  const bio = await about.locator('.tm-about-bio').boundingBox();
+  assert(Math.abs(aboutBounds.height-height)<2 && Math.abs(print.x+print.width-width)<2 &&
+    Math.abs(print.y+print.height-height)<2, 'About and its artwork panel should reach the viewport edges');
+  if (width <= 800 && height > width) {
+    assert(Math.abs(print.x)<2 && bio.y+bio.height<=print.y+1,
+      'On portrait screens the full-width print should sit below the bio');
+  } else {
+    assert(Math.abs(print.y)<2 && bio.x+bio.width<=print.x+1,
+      'The full-height print should sit beside the bio');
+  }
+  await about.locator('img').evaluate(image => image.decode());
   const start = await about.getByRole('button', {name:'Start a project', exact:true}).boundingBox();
   assert(start.y>=0 && start.y+start.height<=height+1, 'About should show its inquiry button in the full-screen composition');
   assert(await about.evaluate(el => !document.elementFromPoint(innerWidth/2, innerHeight-2)?.closest('footer.tm-site-footer') &&
