@@ -1,52 +1,53 @@
 .tm-about {
   position: relative;
   display: grid;
-  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-height: 100vh;
-  min-height: 100svh;
-  padding: clamp(3.75rem, 8svh, 7rem) var(--tm-gutter);
+  min-height: 100dvh;
   color: var(--tm-ink);
-}
-
-.tm-about-spread {
-  display: grid;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(2.5rem, 7vw, 8rem);
-  width: min(100%, 77rem);
-  margin-inline: auto;
-}
-
-.tm-about-print {
-  justify-self: end;
-  width: min(100%, 31rem, 47svh);
-  margin: 0;
-}
-
-.tm-about-print img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: clamp(4px, .55vw, 9px) solid var(--tm-burgundy);
-  box-shadow: .4rem .45rem 0 #ccb399;
-}
-
-.tm-about-print figcaption {
-  margin-top: .95rem;
-  color: var(--tm-muted);
-  font: italic .875rem/1.3 var(--tm-caption);
 }
 
 .tm-about-bio {
-  width: min(100%, 34rem);
+  align-self: center;
+  justify-self: center;
+  width: 100%;
+  max-width: 47rem;
+  padding: clamp(4rem, 8vh, 7rem) var(--tm-gutter);
 }
 
 .tm-about-bio p {
-  max-width: 36ch;
-  margin: 1rem 0 0;
+  max-width: 25ch;
+  margin: clamp(1rem, 2.2vw, 2rem) 0 0;
   color: var(--tm-ink);
-  font: 400 clamp(1.0625rem, 1.2vw, 1.25rem)/1.55 'Inter', sans-serif;
+  font: 400 clamp(1.5rem, 2.65vw, 2.85rem)/1.22 var(--tm-caption);
   text-wrap: pretty;
+}
+
+.tm-about-print {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  margin: 0;
+  background: #332e58;
+  color: var(--tm-blush);
+}
+
+.tm-about-artwork {
+  position: relative;
+}
+
+.tm-about-artwork img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tm-about-print figcaption {
+  padding: .6rem var(--tm-gutter);
+  border-top: 1px solid var(--tm-rule-light);
+  font: italic .875rem/1.3 var(--tm-caption);
 }
 
 .tm-about-actions {
@@ -85,20 +86,24 @@
   .tm-about-email:hover { text-decoration: underline; text-underline-offset: .2em; }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 800px) and (orientation: portrait) {
   .tm-about {
-    padding-block: max(3.5rem, 6svh) max(1.75rem, 4svh);
-  }
-  .tm-about-spread {
     grid-template-columns: minmax(0, 1fr);
-    gap: clamp(1.5rem, 4svh, 2.5rem);
-    width: min(100%, 30rem);
+    grid-template-rows: auto minmax(12rem, 1fr);
   }
-  .tm-about-print {
-    justify-self: center;
-    width: min(100%, 19rem, 30svh);
+  .tm-about-bio {
+    max-width: none;
+    padding: max(3.75rem, 6svh) var(--tm-gutter) clamp(1.25rem, 4svh, 3rem);
   }
-  .tm-about-print figcaption { margin-top: .65rem; }
-  .tm-about-bio p { margin-top: .65rem; }
+  .tm-about-bio p {
+    max-width: 30ch;
+    margin-top: .65rem;
+    font-size: clamp(1.25rem, 4.5vw, 2rem);
+  }
   .tm-about-actions { gap: .25rem 1rem; margin-top: .95rem; }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .tm-about-bio { padding-block: 3.75rem 1.5rem; }
+  .tm-about-bio p { font-size: 1.25rem; }
 }
