@@ -348,16 +348,44 @@ async function checkExplorer(page, width) {
   assert(Math.abs(seated.center-returned.center)<2 && Math.abs(seated.height-returned.height)<2,
     'Reverse scrolling should return the explorer to her original seated pose');
 
-  if (width === 1440 && spawnSync('ffmpeg',['-version'],{stdio:'ignore'}).status === 0) {
-    const images = [];
+  if (width === 1440) {
+    const frames = [];
     for (let i=0; i<=48; i++) {
       await seekHeroScroll(page, .42*i/48);
-      images.push(await page.screenshot({type:'jpeg',quality:80}));
+      frames.push((await page.screenshot({type:'jpeg',quality:82})).toString('base64'));
     }
-    const capture = spawnSync('ffmpeg', ['-hide_banner','-loglevel','error','-y','-framerate','15',
-      '-f','image2pipe','-c:v','mjpeg','-i','pipe:0','-vf','scale=800:-2','-threads','1','-f','apng','-plays','0',
-      'editorial-snapshots/explorer-scroll.png'], {input:Buffer.concat(images)});
-    assert.equal(capture.status,0,capture.stderr?.toString());
+    // Record the browser's actual rendered frames, including the rock and opening camera.
+    const preview = await page.evaluate(async frames => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 500;
+      const ctx = canvas.getContext('2d');
+      const image = new Image();
+      const paint = async frame => {
+        image.src = 'data:image/jpeg;base64,' + frame;
+        await image.decode();
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      };
+      await paint(frames[0]);
+      const stream = canvas.captureStream(15);
+      const recorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp8', videoBitsPerSecond:2200000});
+      const chunks = [];
+      recorder.ondataavailable = event => chunks.push(event.data);
+      const finished = new Promise(resolve => { recorder.onstop = resolve; });
+      recorder.start();
+      for (const frame of frames) {
+        await paint(frame);
+        await new Promise(resolve => setTimeout(resolve, 1000/15));
+      }
+      recorder.stop();
+      await finished;
+      stream.getTracks().forEach(track => track.stop());
+      const reader = new FileReader();
+      const encoded = new Promise(resolve => { reader.onload = () => resolve(reader.result.split(',')[1]); });
+      reader.readAsDataURL(new Blob(chunks, {type:'video/webm'}));
+      return encoded;
+    }, frames);
+    fs.writeFileSync('editorial-snapshots/explorer-scroll.webm', Buffer.from(preview, 'base64'));
     await seekHeroScroll(page, 0);
   }
   await page.emulateMedia({reducedMotion:'reduce'});
