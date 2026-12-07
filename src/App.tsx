@@ -213,8 +213,8 @@ export default function App() {
       />
 
       <main className="flex-1" inert={!!selectedProjectId}>
-        <OpeningCamera home={
-          <ReadingNookHero onExploreProjects={() => scrollToSection('project')} />
+        <OpeningCamera home={scroll =>
+          <ReadingNookHero scroll={scroll} onExploreProjects={() => scrollToSection('project')} />
         }>
           <ProjectsSection
             onSelectProject={openCaseStudy}

@@ -1,14 +1,16 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { ExplorerSky } from './ExplorerSky';
 import { documentTop } from '../utils/documentTop';
+import { WALK_END, type ExplorerScroll } from './ExplorerForeground';
 import './OpeningCamera.css';
 
 interface OpeningCameraProps {
-  home: React.ReactNode;
+  home: (scroll: ExplorerScroll) => React.ReactNode;
   children: React.ReactNode;
 }
 
 export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) => {
+  const explorer = useRef<ExplorerScroll>({ progress: 0 });
   const sceneRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const homeRef = useRef<HTMLDivElement>(null);
@@ -30,18 +32,18 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
       scene.style.removeProperty('--camera-sky-height');
     };
     const paint = () => {
+      const progress = distance ? Math.max(0, Math.min(1, (window.scrollY - start) / distance)) : 0;
+      if (progress !== explorer.current.progress) {
+        explorer.current.progress = progress;
+        explorer.current.draw?.(progress);
+      }
       if (!motion.matches || !distance) {
         clear();
         return;
       }
-      // Finish the sideways move before the sticky screen releases. The
-      // remaining scroll gives the complete Projects view a moment to settle.
-      const panDistance = distance * .78;
-      const travelled = Math.max(0, Math.min(panDistance, window.scrollY - start));
-      const progress = travelled / panDistance;
-      const pan = Math.round(progress * width);
-      // Move across, hold the full Projects screen, then release vertically.
-      // Native scroll still controls all three stages in both directions.
+      // The explorer clears the cover before the camera turns toward Projects.
+      const panProgress = Math.max(0, Math.min(1, (progress - WALK_END) / (.78 - WALK_END)));
+      const pan = Math.round(panProgress * width);
       world.style.transform = `translate3d(${-pan}px, 0, 0)`;
       scene.style.setProperty('--camera-sky-x', `${-pan * .4}px`);
     };
@@ -53,11 +55,11 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
       });
     };
     const measure = () => {
+      scene.dataset.cameraMode = motion.matches ? 'pan' : 'native';
       start = documentTop(scene);
       distance = cover.offsetHeight;
       width = scene.clientWidth;
-      scene.dataset.cameraMode = motion.matches ? 'pan' : 'native';
-      // Keep Projects' logical document start one hero-height below Home,
+      // Keep Projects' logical document start after the full opening scroll,
       // while placing it alongside Home for the opening camera movement.
       if (motion.matches) {
         projects.style.transform = `translate3d(${width}px, ${-distance}px, 0)`;
@@ -67,7 +69,7 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
         // and CSS releases the project column into natural vertical scrolling.
         scene.style.setProperty('--camera-viewport-height', `${contentHeight}px`);
         scene.style.setProperty('--camera-height', `${distance + contentHeight}px`);
-        scene.style.setProperty('--camera-sky-height', `${distance}px`);
+        scene.style.setProperty('--camera-sky-height', `${cover.firstElementChild?.clientHeight ?? distance}px`);
       }
       paint();
     };
@@ -110,7 +112,7 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
           <ExplorerSky panorama />
         </div>
         <div className="tm-camera-world" ref={worldRef}>
-          <div id="home" className="tm-camera-home" ref={homeRef}>{home}</div>
+          <div id="home" className="tm-camera-home" ref={homeRef}>{home(explorer.current)}</div>
           <div className="tm-camera-projects" ref={projectsRef}>{children}</div>
         </div>
       </div>

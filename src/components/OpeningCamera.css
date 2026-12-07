@@ -19,8 +19,10 @@
   transform: none !important;
 }
 
-/* The viewport is as tall as Projects. One hero-height of sticky travel
-   covers the sideways move and full-screen arrival hold before vertical scroll. */
+/* Reserve native scroll distance for standing and walking before the original pan. */
+.tm-camera-sequence[data-camera-mode="pan"] .tm-camera-home {
+  padding-bottom: 65svh;
+}
 .tm-camera-sequence[data-camera-mode="pan"] {
   height: var(--camera-height, auto);
 }
