@@ -1102,6 +1102,7 @@ async function checkInquiry(page, width) {
   // Exercise retry and confirmation without delivering a live inquiry.
   const payloads = [];
   await page.route('https://formsubmit.co/ajax/**', async route => {
+    assert.equal(route.request().url(), 'https://formsubmit.co/ajax/tumaneenstudio@gmail.com');
     payloads.push(route.request().postDataJSON());
     await route.fulfill({status:200, json:{success:payloads.length > 1 ? 'true' : 'false'}});
   });
@@ -1173,7 +1174,7 @@ async function checkEnding(page, width) {
   assert(ink.length === 8 && ink.every(glyph => glyph.mask.includes('url(') && glyph.painted),
     'All eight painted letters should appear with reduced motion');
   const links = await footer.getByRole('link').evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
-  for (const target of ['#project','#about','#home','mailto:naqloonstudio@gmail.com',
+  for (const target of ['#project','#about','#home','mailto:tumaneenstudio@gmail.com',
     'https://www.behance.net/fatimahghani','https://www.linkedin.com/in/fatimahghani/','https://www.instagram.com/tumaneen/']) {
     assert(links.includes(target), 'Missing footer destination '+target);
   }

@@ -1,19 +1,18 @@
 import { useState } from 'react';
 import { ArrowDownRight, Check, Copy } from 'lucide-react';
+import { studioEmail } from '../data/contact';
 import './AboutSection.css';
 
 interface AboutSectionProps {
   onStartProject: (trigger: HTMLButtonElement) => void;
 }
 
-const designerEmail = 'naqloonstudio@gmail.com';
-
 export function AboutSection({ onStartProject }: AboutSectionProps) {
   const [emailCopied, setEmailCopied] = useState(false);
 
   const handleCopyEmail = async (button: HTMLButtonElement) => {
     try {
-      await navigator.clipboard.writeText(designerEmail);
+      await navigator.clipboard.writeText(studioEmail);
       setEmailCopied(true);
       window.setTimeout(() => setEmailCopied(false), 2000);
     } catch {
@@ -56,10 +55,10 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
             <button
               type="button"
               className="tm-about-email"
-              aria-label={emailCopied ? 'Email copied' : 'Copy ' + designerEmail}
+              aria-label={emailCopied ? 'Email copied' : 'Copy ' + studioEmail}
               onClick={event => handleCopyEmail(event.currentTarget)}
             >
-              {designerEmail}
+              {studioEmail}
               {emailCopied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             </button>
           </div>

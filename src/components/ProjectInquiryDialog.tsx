@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, Copy, Send, X } from 'lucide-react';
+import { studioEmail } from '../data/contact';
 import { SERVICES_LIST } from '../data/services';
 import './ProjectInquiryDialog.css';
 
@@ -19,8 +20,6 @@ interface Receipt {
   projectType: string;
   brief: string;
 }
-
-const studioEmail = 'naqloonstudio@gmail.com';
 
 export function ProjectInquiryDialog({
   open, onClose, serviceId, onSelectService, projectNotes, setProjectNotes,
