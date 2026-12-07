@@ -50,8 +50,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: editorial-responsive-screenshots
-          path: |
-            editorial-snapshots/*.png
-            editorial-snapshots/explorer-scroll.webm
+          path: editorial-snapshots/*.png
           if-no-files-found: ignore
           retention-days: 14

@@ -3,21 +3,25 @@ import { ArrowRight } from 'lucide-react';
 import { RotatingMoon } from './RotatingMoon';
 import { ExplorerMasthead } from './ExplorerMasthead';
 import { ExplorerSky } from './ExplorerSky';
-import { ExplorerForeground, type ExplorerScroll } from './ExplorerForeground';
 import './ReadingNookHero.css';
 
 interface ReadingNookHeroProps {
   onExploreProjects: () => void;
-  scroll: ExplorerScroll;
 }
 
-export const ReadingNookHero: React.FC<ReadingNookHeroProps> = ({ onExploreProjects, scroll }) => {
+// The existing transparent astronaut/rock is the only composited image.
+// The new sky, lettering, grain and layout are HTML/SVG/CSS; the moon is WebGL.
+const FOREGROUND = import.meta.env.BASE_URL + 'assets/explorer/astronaut.webp';
+
+export const ReadingNookHero: React.FC<ReadingNookHeroProps> = ({ onExploreProjects }) => {
   return (
     <section className="tm-hero tm-explorer-hero" aria-labelledby="tm-hero-title" data-coded-hero="true">
       <ExplorerSky />
       <ExplorerMasthead />
       <RotatingMoon />
-      <ExplorerForeground scroll={scroll} />
+      <div className="tm-explorer-foreground-crop">
+        <img className="tm-explorer-foreground" src={FOREGROUND} alt="" aria-hidden="true" decoding="sync" fetchPriority="high" draggable={false} />
+      </div>
       <p className="tm-explorer-tagline"><span className="tm-explorer-tagline-line">Visual</span><span className="tm-explorer-tagline-line">Explorer</span><span className="tm-explorer-tagline-rule" aria-hidden="true" /></p>
 
       <a
