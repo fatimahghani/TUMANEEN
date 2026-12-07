@@ -60,7 +60,7 @@ async function sampleSurface(page, box) {
     clip: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.floor(box.width), height: Math.floor(box.height) },
     style: `
       .tm-explorer-moon { background: #ff00ff !important; }
-      .tm-lunar-dust, .tm-explorer-foreground, .tm-explorer-tagline, .tm-comet-cursor { visibility: hidden !important; }
+      .tm-lunar-dust, .tm-explorer-foreground, .tm-explorer-tagline, .tm-comet-cursor, .tm-paper-grain { visibility: hidden !important; }
     `,
   });
   return page.evaluate(async encoded => {
@@ -1065,6 +1065,14 @@ async function checkInquiry(page, width) {
   await dialog.waitFor();
   assert(await dialog.evaluate(el => el.matches(':modal') && el.contains(document.activeElement)),
     'Opening the inquiry should move focus inside a modal dialog');
+  const sheet = dialog.locator('.tm-inquiry-sheet');
+  assert(await sheet.evaluate(el => {
+    const paper = el.querySelector('.tm-paper-grain');
+    if (!paper || getComputedStyle(paper).pointerEvents !== 'none') return false;
+    const area = el.getBoundingClientRect(), layer = paper.getBoundingClientRect();
+    return layer.top <= area.top+1 && layer.bottom >= area.bottom-1 &&
+      layer.left <= area.left+1 && layer.right >= area.right-1;
+  }), 'The native dialog should have paper across its complete sheet');
   await page.screenshot({path:`editorial-snapshots/inquiry-${width}-open.png`});
 
   const form = dialog.locator('form');
@@ -1201,6 +1209,71 @@ async function checkEnding(page, width) {
   await page.waitForFunction(() => window.scrollY < 2);
 }
 
+async function checkPaperGrain(page, width) {
+  const grain = page.locator('body > .tm-paper-grain');
+  const about = page.locator('#about');
+  const showAbout = () => about.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  const {height} = page.viewportSize();
+  const patch = {x:5, y:Math.floor(height*.4), width:52, height:52};
+  const sample = async () => {
+    const shot = await page.screenshot({clip:patch});
+    return page.evaluate(async png => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return ctx.getImageData(0, 0, image.width, image.height).data
+        .reduce((hash, value) => Math.imul(hash ^ value, 16777619), 2166136261);
+    }, shot.toString('base64'));
+  };
+
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('.tm-camera-sequence[data-camera-mode="pan"]').waitFor();
+  await showAbout();
+  assert(await grain.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return style.position === 'fixed' && style.pointerEvents === 'none' &&
+      r.left <= 1 && r.top <= 1 && r.right >= innerWidth-1 && r.bottom >= innerHeight-1 &&
+      el.getAnimations({subtree:true}).some(a => a.playState === 'running');
+  }), 'The animated paper should cover the viewport and let clicks through');
+  const seek = ms => grain.evaluate((el, time) => {
+    for (const animation of el.getAnimations({subtree:true})) {
+      animation.pause();
+      animation.currentTime = time;
+    }
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, ms);
+  await seek(0);
+  const first = await sample();
+  await seek(1200);
+  assert.notEqual(await sample(), first, 'The rendered paper grain should move between animation phases');
+
+  if (width === 1440) {
+    const bio = await about.locator('.tm-about-bio').boundingBox();
+    const clip = {x:Math.max(0,Math.floor(bio.x)-35), y:Math.max(0,Math.floor(bio.y)-54), width:460, height:245};
+    for (let i=0; i<12; i++) {
+      await seek(i*120);
+      await page.screenshot({clip, path:`editorial-snapshots/paper-motion-${String(i).padStart(2,'0')}.png`});
+    }
+  }
+
+  await grain.evaluate(el => el.getAnimations({subtree:true}).forEach(animation => animation.play()));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('.tm-camera-sequence[data-camera-mode="native"]').waitFor();
+  await showAbout();
+  assert(await grain.evaluate(el => getComputedStyle(el).display !== 'none' &&
+    el.getAnimations({subtree:true}).every(a => a.playState !== 'running')),
+    'Reduced motion should keep the paper still and visible');
+  const still = await sample();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await sample(), still, 'A stationary patch should have identical pixels with reduced motion');
+}
+
 async function checkChapters(page, width) {
   // Inspect section palettes in their native layout; the moving opening shares one backdrop.
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -1315,6 +1388,7 @@ async function checkChapters(page, width) {
   assert.equal(await page.locator('#services, [data-editorial-services], .tm-service-card').count(), 0,
     'Remove the separate Services chapter and its cards');
 
+  await checkPaperGrain(page, width);
   await checkEnding(page, width);
   await checkInquiry(page, width);
 
