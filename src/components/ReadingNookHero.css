@@ -73,18 +73,49 @@
   overflow: clip;
   pointer-events: none;
 }
-.tm-explorer-foreground {
+.tm-explorer-plate {
   position: absolute;
-  z-index: 3;
   left: 0;
   bottom: -1px;
   width: 74%;
-  height: auto;
-  display: block;
-  pointer-events: none;
+  aspect-ratio: 2169 / 661;
+}
+.tm-explorer-foreground {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
   user-select: none;
   filter: sepia(.12) saturate(.88) contrast(1.045) brightness(1.025);
 }
+.tm-explorer-ledge, .tm-explorer-foot-shadow, .tm-explorer-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+}
+.tm-explorer-ledge {
+  width: calc(4608 / 2169 * 100%);
+  height: 100%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  filter: sepia(.12) saturate(.88) contrast(1.045) brightness(1.025);
+}
+.tm-explorer-foot-shadow {
+  width: 8%;
+  height: 2%;
+  background: radial-gradient(ellipse, #21170ddb, transparent 70%);
+}
+.tm-explorer-actor {
+  width: calc(625.6 / 2169 * 100%);
+  height: auto;
+  aspect-ratio: 4 / 5;
+  max-width: none;
+}
+.tm-explorer-actor canvas { display: block; width: 100%; height: 100%; }
+[data-explorer="ready"] .tm-explorer-foreground { visibility: hidden; }
+[data-explorer="ready"] :is(.tm-explorer-ledge, .tm-explorer-foot-shadow, .tm-explorer-actor) { opacity: 1; }
 .tm-site .tm-explorer-hero .tm-explorer-moon {
   filter: sepia(.04) saturate(.83) contrast(1.025) brightness(1.025);
 }
@@ -100,7 +131,7 @@
 .tm-explorer-hero :is(button,a):focus-visible { outline: 2px solid var(--explorer-burgundy); outline-offset: 3px; }
 
 @media (min-aspect-ratio: 2/1) {
-  .tm-explorer-foreground { width: auto; height: 43%; min-width: 54%; }
+  .tm-explorer-plate { width: max(54%, calc(43svh * 2169 / 661)); }
 }
 @media (max-width: 1100px) and (orientation: portrait) {
   .tm-explorer-stardust { top: 51%; width: 40%; opacity: .20; }
@@ -108,7 +139,7 @@
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .tm-site .tm-explorer-hero { min-height: 580px; }
-  .tm-explorer-foreground { width: 172%; max-width: none; left: -41%; bottom: -1px; }
+  .tm-explorer-plate { width: 172%; left: -41%; }
   .tm-explorer-next { right: 3%; bottom: 3%; color: #fff7ec; mix-blend-mode: difference; }
   .tm-explorer-star { opacity: .32; }
   .tm-explorer-star:nth-of-type(3n) { display: none; }

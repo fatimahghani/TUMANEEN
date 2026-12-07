@@ -60,7 +60,7 @@ async function sampleSurface(page, box) {
     clip: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.floor(box.width), height: Math.floor(box.height) },
     style: `
       .tm-explorer-moon { background: #ff00ff !important; }
-      .tm-lunar-dust, .tm-explorer-foreground, .tm-explorer-tagline, .tm-comet-cursor { visibility: hidden !important; }
+      .tm-lunar-dust, .tm-explorer-foreground-crop, .tm-explorer-tagline, .tm-comet-cursor { visibility: hidden !important; }
     `,
   });
   return page.evaluate(async encoded => {
@@ -288,6 +288,126 @@ async function seekHeroScroll(page, fraction) {
     } while (stable < 3 && performance.now() < deadline);
     if (stable < 3) throw new Error('Opening capture could not settle at ' + progress);
   }, fraction);
+}
+
+async function checkExplorer(page, width) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  const foreground = page.locator('.tm-explorer-foreground-crop');
+  await page.locator('[data-explorer="ready"] canvas').waitFor();
+  const actor = foreground.locator('.tm-explorer-actor');
+
+  // Measure the drawn mesh, so an empty canvas or a sliding seated cutout fails.
+  const silhouette = async () => {
+    const box = await actor.boundingBox();
+    const {width:w, height:h} = page.viewportSize();
+    const x = Math.max(0, Math.ceil(box.x)), y = Math.max(0, Math.ceil(box.y));
+    const clip = {x, y, width:Math.min(w, Math.floor(box.x+box.width))-x,
+      height:Math.min(h, Math.floor(box.y+box.height))-y};
+    const shot = await page.screenshot({clip, style:`
+      .tm-explorer-foreground-crop { background:lime !important; }
+      .tm-explorer-ledge, .tm-explorer-foot-shadow, .tm-explorer-next, .tm-explorer-tagline,
+      .tm-comet-cursor, [data-editorial-nav] { visibility:hidden !important; }
+    `});
+    return page.evaluate(async ({png, x, y}) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + png;
+      await image.decode();
+      const sample = document.createElement('canvas');
+      sample.width = image.width; sample.height = image.height;
+      const ctx = sample.getContext('2d');
+      ctx.drawImage(image,0,0);
+      const {data} = ctx.getImageData(0,0,image.width,image.height);
+      let left=image.width, right=-1, top=image.height, bottom=-1;
+      for (let row=0; row<image.height; row++) for (let col=0; col<image.width; col++) {
+        const i=(row*image.width+col)*4;
+        if (data[i+1] - Math.max(data[i], data[i+2]) > 55) continue;
+        left=Math.min(col,left); right=Math.max(col,right);
+        top=Math.min(row,top); bottom=Math.max(row,bottom);
+      }
+      return {center:x+(left+right)/2, top:y+top, height:bottom-top+1};
+    }, {png:shot.toString('base64'), x, y});
+  };
+  await seekHeroScroll(page, 0);
+  const seated = await silhouette();
+  await page.screenshot({path:`editorial-snapshots/explorer-${width}-seated.png`});
+  await seekHeroScroll(page, .14);
+  const standing = await silhouette();
+  assert(seated.height > 50 && standing.height > seated.height*1.28 && standing.top < seated.top-15,
+    'The explorer should rise from the rock to a full standing pose');
+  await page.screenshot({path:`editorial-snapshots/explorer-${width}-standing.png`});
+  await seekHeroScroll(page, width <= 400 ? .213 : .235);
+  const walking = await silhouette();
+  assert(walking.center > standing.center + width*.055 && walking.height > seated.height*1.18,
+    'The upright explorer should walk right across the visible cover');
+  await page.screenshot({path:`editorial-snapshots/explorer-${width}-walking.png`});
+  await seekHeroScroll(page, .36);
+  const exitLeft = await actor.evaluate(el => el.getBoundingClientRect().left);
+  assert(exitLeft >= width-3, 'The whole character frame should clear the cover before the pan to Projects');
+  await seekHeroScroll(page, 0);
+  const returned = await silhouette();
+  assert(Math.abs(seated.center-returned.center)<2 && Math.abs(seated.height-returned.height)<2,
+    'Reverse scrolling should return the explorer to her original seated pose');
+
+  if (width === 1440) {
+    const frames = [];
+    for (let i=0; i<=48; i++) {
+      await seekHeroScroll(page, .42*i/48);
+      frames.push((await page.screenshot({type:'jpeg',quality:82})).toString('base64'));
+    }
+    // Record the browser's actual rendered frames, including the rock and opening camera.
+    const preview = await page.evaluate(async frames => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 500;
+      const ctx = canvas.getContext('2d');
+      const image = new Image();
+      const paint = async frame => {
+        image.src = 'data:image/jpeg;base64,' + frame;
+        await image.decode();
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      };
+      await paint(frames[0]);
+      const stream = canvas.captureStream(15);
+      const recorder = new MediaRecorder(stream, {mimeType:'video/webm;codecs=vp8', videoBitsPerSecond:2200000});
+      const chunks = [];
+      recorder.ondataavailable = event => chunks.push(event.data);
+      const finished = new Promise(resolve => { recorder.onstop = resolve; });
+      recorder.start();
+      for (const frame of frames) {
+        await paint(frame);
+        await new Promise(resolve => setTimeout(resolve, 1000/15));
+      }
+      recorder.stop();
+      await finished;
+      stream.getTracks().forEach(track => track.stop());
+      const reader = new FileReader();
+      const encoded = new Promise(resolve => { reader.onload = () => resolve(reader.result.split(',')[1]); });
+      reader.readAsDataURL(new Blob(chunks, {type:'video/webm'}));
+      return encoded;
+    }, frames);
+    fs.writeFileSync('editorial-snapshots/explorer-scroll.webm', Buffer.from(preview, 'base64'));
+    await seekHeroScroll(page, 0);
+  }
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('[data-explorer="still"] .tm-explorer-foreground').waitFor();
+  assert.equal(await actor.locator('canvas').count(), 0, 'The static cover should release its 3D canvas');
+}
+
+async function checkExplorerFallback() {
+  const page = await browser.newPage({viewport:{width:375,height:812}, reducedMotion:'no-preference'});
+  try {
+    await page.route('**/explorer.glb', route => route.abort());
+    const failed = page.waitForEvent('requestfailed', request => request.url().endsWith('/explorer.glb'));
+    await page.goto(base);
+    await failed;
+    await page.waitForFunction(() => document.querySelector('[data-explorer="still"]') &&
+      !document.querySelector('.tm-explorer-actor canvas'));
+    assert(await page.locator('.tm-explorer-foreground').isVisible(), 'Keep the seated artwork when the model fails to load');
+    await page.getByRole('link', {name:'Explore selected projects'}).click();
+    await page.waitForFunction(() => Math.abs(document.querySelector('#project').getBoundingClientRect().left) < 2);
+  } finally {
+    await page.close();
+  }
 }
 
 async function checkOpeningCamera(page, width) {
@@ -739,7 +859,7 @@ async function checkProjectScrollInput(page, width) {
     if (still < 8) throw new Error('The vertical scroll gesture did not settle');
   });
   for (const phase of ['opening','gallery','exit','posters']) {
-    if (phase === 'opening') await seekHeroScroll(page, .1);
+    if (phase === 'opening') await seekHeroScroll(page, .43);
     else if (phase === 'posters') {
       await page.locator('#posters').evaluate(async el => {
         const travel = el.offsetHeight-el.querySelector('.tm-poster-stage').offsetHeight;
@@ -1656,6 +1776,7 @@ try {
       await seekHeroScroll(page, 0);
     }
     if (width === 375 || width === 1440) {
+      await checkExplorer(page, width);
       await checkOpeningCamera(page, width);
       await checkProjectGallery(page, width);
       await checkPosterDeck(page, width);
@@ -1667,6 +1788,7 @@ try {
     await page.close();
   }
 
+  await checkExplorerFallback();
   await checkComet();
   const control = await replayParticles(null);
   const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' };
