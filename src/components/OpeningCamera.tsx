@@ -69,7 +69,7 @@ export const OpeningCamera: React.FC<OpeningCameraProps> = ({ home, children }) 
         // and CSS releases the project column into natural vertical scrolling.
         scene.style.setProperty('--camera-viewport-height', `${contentHeight}px`);
         scene.style.setProperty('--camera-height', `${distance + contentHeight}px`);
-        scene.style.setProperty('--camera-sky-height', `${cover.firstElementChild?.clientHeight ?? distance}px`);
+        scene.style.setProperty('--camera-sky-height', `${distance}px`);
       }
       paint();
     };

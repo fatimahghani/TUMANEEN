@@ -19,10 +19,7 @@
   transform: none !important;
 }
 
-/* Reserve native scroll distance for standing and walking before the original pan. */
-.tm-camera-sequence[data-camera-mode="pan"] .tm-camera-home {
-  padding-bottom: 65svh;
-}
+/* The existing opening travel includes the character, the pan and the Projects arrival. */
 .tm-camera-sequence[data-camera-mode="pan"] {
   height: var(--camera-height, auto);
 }

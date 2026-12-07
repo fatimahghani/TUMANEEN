@@ -402,7 +402,6 @@ async function checkOpeningCamera(page, width) {
     return {hero:cover.toJSON(), project:work.toJSON(), card:card.toJSON(), nextCard:nextCard.toJSON(),
       heading:heading.toJSON(), headerHeight:document.querySelector('[data-editorial-nav]')?.offsetHeight ?? 0, scrollY,
       moon:{left:moon.left-cover.left, top:moon.top-cover.top, width:moon.width, height:moon.height, right:moon.right},
-      openingTravel:el.querySelector('#home').offsetHeight,
       sceneHeight:el.getBoundingClientRect().height,
       surfaces:[hero,project].map(surface), backdrop:surface(space),
       space:{...space.getBoundingClientRect().toJSON(), display:getComputedStyle(space).display},
@@ -415,7 +414,7 @@ async function checkOpeningCamera(page, width) {
   const original = await position();
   assert(Math.abs(original.hero.left) < 2 && Math.abs(original.project.left-width) < 2,
     'The camera should open on the main page with Projects immediately to its right');
-  assert(Math.abs(original.sceneHeight-original.openingTravel-original.project.height) < 3,
+  assert(Math.abs(original.sceneHeight-original.hero.height-original.project.height) < 3,
     'The opening and vertical project stack should retain their combined document height');
   let midpoint, settled, arrival, previous = original;
   for (const progress of [0,.25,.5,.75,.8,.9,1,1.02,1.15]) {
