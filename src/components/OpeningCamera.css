@@ -19,7 +19,8 @@
   transform: none !important;
 }
 
-/* The existing opening travel includes the character, the pan and the Projects arrival. */
+/* The viewport is as tall as Projects. One hero-height of sticky travel
+   covers the sideways move and full-screen arrival hold before vertical scroll. */
 .tm-camera-sequence[data-camera-mode="pan"] {
   height: var(--camera-height, auto);
 }
