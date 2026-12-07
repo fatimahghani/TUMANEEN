@@ -335,13 +335,14 @@ async function checkExplorer(page, width) {
   assert(seated.height > 50 && standing.height > seated.height*1.28 && standing.top < seated.top-15,
     'The explorer should rise from the rock to a full standing pose');
   await page.screenshot({path:`editorial-snapshots/explorer-${width}-standing.png`});
-  await seekHeroScroll(page, .235);
+  await seekHeroScroll(page, width <= 400 ? .213 : .235);
   const walking = await silhouette();
   assert(walking.center > standing.center + width*.055 && walking.height > seated.height*1.18,
     'The upright explorer should walk right across the visible cover');
   await page.screenshot({path:`editorial-snapshots/explorer-${width}-walking.png`});
   await seekHeroScroll(page, .36);
-  assert(await actor.isHidden(), 'The explorer should clear the cover before the pan to Projects');
+  const exitLeft = await actor.evaluate(el => el.getBoundingClientRect().left);
+  assert(exitLeft >= width-3, 'The whole character frame should clear the cover before the pan to Projects');
   await seekHeroScroll(page, 0);
   const returned = await silhouette();
   assert(Math.abs(seated.center-returned.center)<2 && Math.abs(seated.height-returned.height)<2,
@@ -354,7 +355,7 @@ async function checkExplorer(page, width) {
       images.push(await page.screenshot({type:'jpeg',quality:80}));
     }
     const capture = spawnSync('ffmpeg', ['-hide_banner','-loglevel','error','-y','-framerate','15',
-      '-f','image2pipe','-c:v','mjpeg','-i','pipe:0','-vf','scale=800:-2','-threads','1','-plays','0',
+      '-f','image2pipe','-c:v','mjpeg','-i','pipe:0','-vf','scale=800:-2','-threads','1','-f','apng','-plays','0',
       'editorial-snapshots/explorer-scroll.png'], {input:Buffer.concat(images)});
     assert.equal(capture.status,0,capture.stderr?.toString());
     await seekHeroScroll(page, 0);
