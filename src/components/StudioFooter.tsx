@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowUp, ArrowUpRight } from 'lucide-react';
+import { studioEmail } from '../data/contact';
 import { chapters, type ChapterId } from './PortfolioMenu';
 import atlas from '../assets/fonts/brush-atlas.json';
 import './StudioFooter.css';
@@ -98,8 +99,8 @@ export function StudioFooter({ onNavigate, inert }: StudioFooterProps) {
         <h2>Contact</h2>
         <div className="tm-footer-invite">
           <p>Tell me about<br />your next project.</p>
-          <a className="tm-footer-email" href="mailto:naqloonstudio@gmail.com">
-            naqloonstudio@gmail.com <ArrowUpRight aria-hidden="true" size={19} />
+          <a className="tm-footer-email" href={`mailto:${studioEmail}`}>
+            {studioEmail} <ArrowUpRight aria-hidden="true" size={19} />
           </a>
         </div>
       </div>
