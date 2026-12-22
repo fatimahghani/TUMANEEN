@@ -1167,7 +1167,7 @@ async function checkInquiryTimeout() {
     const form = dialog.locator('form');
     const name = form.getByLabel('Name', {exact:true});
     const email = form.getByLabel('Email', {exact:true});
-    const notes = form.getByLabel('Project brief (optional)', {exact:true});
+    const notes = form.locator('#tm-project-brief');
     const packaging = form.getByRole('button', {name:'Packaging',exact:true});
     const send = form.getByRole('button', {name:'Send inquiry',exact:true});
     await packaging.click();
