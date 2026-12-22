@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -1110,6 +1111,7 @@ async function checkInquiry(page, width) {
   await send.click();
   await dialog.getByRole('alert').waitFor();
   assert.equal(await email.inputValue(), 'preview@example.com', 'The failed draft should remain available to retry');
+  await page.screenshot({path:`editorial-snapshots/inquiry-${width}-retry.png`});
   await send.click();
   await dialog.getByRole('button', {name:'Write another note'}).click();
   assert.equal(payloads.length, 2);
@@ -1133,6 +1135,114 @@ async function checkInquiry(page, width) {
     await page.keyboard.press('Escape');
     await page.waitForURL('**/#about');
     await page.waitForFunction(() => document.activeElement?.id === 'tm-start-project');
+  }
+}
+
+async function checkInquiryTimeout() {
+  const page = await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  const endpoint = 'https://formsubmit.co/ajax/tumaneenstudio@gmail.com';
+  const brief = 'Packaging for A&B / چائے\nA second line with ? and #.';
+  // Keep the response open after headers so native fetch must abort the body read.
+  const server = createServer((request, response) => {
+    response.setHeader('Access-Control-Allow-Origin', '*');
+    response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+    response.writeHead(200, {'Content-Type':'application/json'});
+    response.write('{"success":');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    await page.clock.install();
+    await page.goto(base, {waitUntil:'networkidle'});
+    await waitForHero(page);
+    const about = page.locator('#about');
+    await about.evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
+    await about.getByRole('button', {name:'Start a project',exact:true}).click();
+    const dialog = page.getByRole('dialog', {name:'Start a project',exact:true});
+    const form = dialog.locator('form');
+    const name = form.getByLabel('Name', {exact:true});
+    const email = form.getByLabel('Email', {exact:true});
+    const notes = form.locator('#tm-project-brief');
+    const packaging = form.getByRole('button', {name:'Packaging',exact:true});
+    const send = form.getByRole('button', {name:'Send inquiry',exact:true});
+    await packaging.click();
+    await name.fill('Timeout Preview');
+    await email.fill('preview@example.com');
+    await notes.fill(brief);
+
+    // Pausing this real request exercises AbortController, without contacting FormSubmit.
+    let attempts = 0;
+    await page.route(endpoint, () => { attempts++; });
+    const stalled = page.waitForRequest(endpoint);
+    const aborted = page.waitForEvent('requestfailed', {predicate:request => request.url() === endpoint});
+    await send.click();
+    await stalled;
+    assert.equal(await form.getAttribute('aria-busy'), 'true');
+    assert.equal(await name.isEnabled(), false);
+    await page.screenshot({path:'editorial-snapshots/inquiry-1440-pending.png'});
+    await page.clock.fastForward(15_100);
+    await dialog.getByRole('alert').waitFor();
+    await aborted;
+    assert.equal(attempts, 1, 'A timed-out inquiry must not submit again automatically');
+    assert.match(await dialog.getByRole('alert').innerText(), /taking too long.*could not confirm delivery/i);
+    assert.equal(await form.getAttribute('aria-busy'), 'false');
+    assert(await send.isEnabled() && await name.isEnabled() && await email.isEnabled() && await notes.isEnabled());
+    assert.equal(await name.inputValue(), 'Timeout Preview');
+    assert.equal(await email.inputValue(), 'preview@example.com');
+    assert.equal(await notes.inputValue(), brief);
+    assert.equal(await packaging.getAttribute('aria-pressed'), 'true');
+    const draft = new URL(await dialog.getByRole('link', {name:'Open email draft',exact:true}).getAttribute('href'));
+    assert.equal(draft.protocol, 'mailto:');
+    assert.equal(draft.pathname, 'tumaneenstudio@gmail.com');
+    assert.match(draft.searchParams.get('subject'), /TUMANEEN Inquiry.*Packaging/);
+    for (const detail of ['Timeout Preview','preview@example.com','Packaging',brief]) {
+      assert(draft.searchParams.get('body').includes(detail), 'The email draft should retain '+detail);
+    }
+    await page.screenshot({path:'editorial-snapshots/inquiry-1440-timeout.png'});
+
+    await page.unroute(endpoint);
+    await page.route(endpoint, route => {
+      attempts++;
+      return route.fulfill({status:200,json:{success:true}});
+    });
+    await send.click();
+    await dialog.getByRole('heading', {name:'Thank you, Timeout Preview.',exact:true}).waitFor();
+    await page.clock.fastForward(15_100);
+    assert.equal(attempts, 2, 'Only the visitor retry should create a second submission');
+    assert(await dialog.getByRole('heading', {name:'Thank you, Timeout Preview.',exact:true}).isVisible(),
+      'An earlier request or timer must not overwrite the successful retry');
+    await dialog.getByRole('button', {name:'Write another note',exact:true}).click();
+    await name.fill('Body Timeout Preview');
+    await email.fill('preview@example.com');
+    await notes.fill(brief);
+    await page.evaluate(({endpoint, local}) => {
+      const nativeFetch = window.fetch;
+      window.inquiryResponseHeadersReceived = false;
+      window.fetch = async (input, options) => {
+        const response = await nativeFetch(input === endpoint ? local : input, options);
+        if (input === endpoint) window.inquiryResponseHeadersReceived = true;
+        return response;
+      };
+    }, {endpoint,local:`http://127.0.0.1:${server.address().port}/inquiry`});
+    await send.click();
+    await page.waitForFunction(() => window.inquiryResponseHeadersReceived);
+    await page.clock.fastForward(15_100);
+    await dialog.getByRole('alert').waitFor();
+    assert.match(await dialog.getByRole('alert').innerText(), /taking too long.*could not confirm delivery/i);
+    assert.equal(await form.getAttribute('aria-busy'), 'false');
+    assert(await send.isEnabled());
+    assert.equal(await name.inputValue(), 'Body Timeout Preview');
+    assert.equal(await notes.inputValue(), brief);
+    console.log('PASS: inquiry timeouts preserve the draft and allow a successful retry.');
+  } finally {
+    await page.close();
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
   }
 }
 
@@ -1359,6 +1469,7 @@ async function checkChapters(page, width) {
 }
 
 try {
+  await checkInquiryTimeout();
   let brushAtlasUrl;
   for (const [width,height] of sizes) {
     const page = await browser.newPage({viewport:{width,height},reducedMotion:'reduce',deviceScaleFactor:1,hasTouch:width===375});
@@ -1732,3 +1843,4 @@ try {
   await fallback.close();
   console.log('PASS: locally served editorial lettering, pointer-following comet and hover ring, fine lunar grains, cursor lighting on all four sides, neutral light on exit, independent rotation, responsive portfolio and motion preferences.');
 }finally{await browser.close();}
+

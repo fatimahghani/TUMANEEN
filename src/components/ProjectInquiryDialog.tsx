@@ -28,7 +28,7 @@ export function ProjectInquiryDialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const thanksRef = useRef<HTMLHeadingElement>(null);
   const backdropPress = useRef(false);
-  const sending = useRef(false);
+  const sending = useRef<AbortController | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [pending, setPending] = useState(false);
@@ -36,6 +36,17 @@ export function ProjectInquiryDialog({
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const service = SERVICES_LIST.find(item => item.id === serviceId) ?? SERVICES_LIST[0];
+  const emailSubject = `TUMANEEN Inquiry: ${service.number} · ${service.title} — ${name.trim()}`;
+  const emailBody = [
+    `Name: ${name.trim()}`,
+    `Email: ${email.trim()}`,
+    `Project type: ${service.title}`,
+    '',
+    projectNotes.trim() || 'Looking forward to discussing this project.',
+  ].join('\n');
+  const emailDraftHref = `mailto:${studioEmail}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+
+  useEffect(() => () => sending.current?.abort(), []);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -84,13 +95,16 @@ export function ProjectInquiryDialog({
       name: name.trim(), email: email.trim(), serviceId: service.id,
       projectType: service.title, brief: projectNotes.trim(),
     };
-    sending.current = true;
+    const controller = new AbortController();
+    sending.current = controller;
     setPending(true);
     setError('');
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     const scope = `${service.number} · ${service.title}`;
     try {
       const response = await fetch(`https://formsubmit.co/ajax/${studioEmail}`, {
         method: 'POST',
+        signal: controller.signal,
         referrerPolicy: 'origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -109,9 +123,12 @@ export function ProjectInquiryDialog({
       if (result.success !== true && result.success !== 'true') throw new Error('Inquiry was declined');
       setReceipt(submitted);
     } catch {
-      setError('Your inquiry could not be sent. Please try again or email the studio directly.');
+      setError(controller.signal.aborted
+        ? 'The email service is taking too long. We could not confirm delivery. Your details are still here. Please try again or send by email.'
+        : 'We could not confirm delivery. Your details are still here. Please try again or send by email.');
     } finally {
-      sending.current = false;
+      window.clearTimeout(timeout);
+      sending.current = null;
       setPending(false);
     }
   }
@@ -161,7 +178,7 @@ export function ProjectInquiryDialog({
             }}>Write another note</button>
           </div>
         ) : (
-          <form className="tm-inquiry-form" onSubmit={submit}>
+          <form className="tm-inquiry-form" aria-busy={pending} onSubmit={submit}>
             <fieldset disabled={pending}>
               <legend>Project type</legend>
               <div className="tm-inquiry-types">
@@ -185,7 +202,12 @@ export function ProjectInquiryDialog({
               <textarea id="tm-project-brief" rows={3} placeholder="What do you have in mind?"
                 disabled={pending} value={projectNotes} onChange={event => setProjectNotes(event.target.value)} />
             </label>
-            {error && <p role="alert" className="tm-inquiry-error">{error}</p>}
+            {error && (
+              <div className="tm-inquiry-error">
+                <p role="alert">{error}</p>
+                <a href={emailDraftHref}>Open email draft</a>
+              </div>
+            )}
             <button type="submit" className="tm-inquiry-action" disabled={pending}>
               <Send size={15} aria-hidden="true" />{pending ? 'Sending…' : 'Send inquiry'}
             </button>
@@ -195,3 +217,4 @@ export function ProjectInquiryDialog({
     </dialog>
   );
 }
+

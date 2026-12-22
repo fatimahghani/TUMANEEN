@@ -88,7 +88,8 @@ html:has(.tm-inquiry-dialog[open]) { overflow: hidden; scrollbar-gutter: stable;
 .tm-inquiry-form :disabled { opacity: .7; }
 .tm-inquiry-dialog :is(button, a) { cursor: pointer; }
 .tm-inquiry-dialog :focus-visible { outline: 2px solid var(--tm-burgundy); outline-offset: 2px; }
-.tm-inquiry-error { color: var(--tm-burgundy); font-size: .9rem; }
+.tm-inquiry-error { display: grid; gap: .5rem; color: var(--tm-burgundy); font-size: .9rem; }
+.tm-inquiry-error a { width: fit-content; text-decoration: underline; text-underline-offset: .2em; }
 .tm-inquiry-result h3 { font: 500 1.3rem/1.3 var(--tm-headline); color: var(--tm-burgundy); }
 .tm-inquiry-result dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .6rem 1rem; font-size: .9rem; }
 .tm-inquiry-result dt { color: var(--tm-muted); }
@@ -98,3 +99,4 @@ html:has(.tm-inquiry-dialog[open]) { overflow: hidden; scrollbar-gutter: stable;
   .tm-inquiry-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tm-inquiry-form { gap: .9rem; }
 }
+
