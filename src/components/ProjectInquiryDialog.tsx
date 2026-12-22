@@ -51,10 +51,43 @@ export function ProjectInquiryDialog({
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || !open) return;
+    const viewport = window.visualViewport;
+    const updateViewport = () => {
+      // Let pinch zoom pan naturally.
+      if (viewport && viewport.scale !== 1) return;
+      const height = viewport?.height ?? window.innerHeight;
+      const top = viewport?.offsetTop ?? 0;
+      dialog.style.setProperty('--tm-inquiry-viewport-height', `${height}px`);
+      dialog.style.setProperty('--tm-inquiry-viewport-top', `${top}px`);
+      dialog.style.setProperty('--tm-inquiry-viewport-bottom', `${Math.max(0, window.innerHeight - top - height)}px`);
+
+      const focused = document.activeElement;
+      if (!dialog.open || !(focused instanceof HTMLElement) ||
+        !dialog.contains(focused) || !focused.matches('input, textarea')) return;
+      const field = focused.getBoundingClientRect();
+      const bounds = dialog.getBoundingClientRect();
+      if (field.top < bounds.top + 12) {
+        dialog.scrollTop -= bounds.top + 12 - field.top;
+      } else if (field.bottom > bounds.bottom - 12) {
+        dialog.scrollTop += field.bottom - bounds.bottom + 12;
+      }
+    };
+    updateViewport();
     dialog.showModal();
     dialog.scrollTop = 0;
     closeRef.current?.focus({ preventScroll: true });
-    return () => dialog.close();
+    viewport?.addEventListener('resize', updateViewport);
+    viewport?.addEventListener('scroll', updateViewport);
+    window.addEventListener('resize', updateViewport);
+    return () => {
+      viewport?.removeEventListener('resize', updateViewport);
+      viewport?.removeEventListener('scroll', updateViewport);
+      window.removeEventListener('resize', updateViewport);
+      dialog.close();
+      dialog.style.removeProperty('--tm-inquiry-viewport-height');
+      dialog.style.removeProperty('--tm-inquiry-viewport-top');
+      dialog.style.removeProperty('--tm-inquiry-viewport-bottom');
+    };
   }, [open]);
 
   // A completed request can resolve after dismissal. Clear only its submitted draft.
@@ -195,7 +228,7 @@ export function ProjectInquiryDialog({
                   disabled={pending} value={name} onChange={event => setName(event.target.value)} />
               </label>
               <label htmlFor="tm-client-email">Email
-                <input id="tm-client-email" type="email" autoComplete="email" required
+                <input id="tm-client-email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required
                   disabled={pending} value={email} onChange={event => setEmail(event.target.value)} />
               </label>
             </div>
@@ -218,4 +251,5 @@ export function ProjectInquiryDialog({
     </dialog>
   );
 }
+
 

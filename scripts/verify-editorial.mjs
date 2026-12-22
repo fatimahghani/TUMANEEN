@@ -1254,6 +1254,110 @@ async function checkInquiryTimeout() {
   }
 }
 
+async function checkMobileInquiry() {
+  for (const [width, height] of [[320,568],[844,390],[375,812]]) {
+    const page = await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+    try {
+      await page.addInitScript(() => {
+        const viewport = window.visualViewport;
+        const overrides = window.inquiryViewportOverrides = {};
+        for (const key of ['height','offsetTop','scale']) {
+          const read = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(viewport), key).get;
+          Object.defineProperty(viewport, key, {get:() => overrides[key] ?? read.call(viewport)});
+        }
+      });
+      await page.route('https://formsubmit.co/**', route => route.fulfill({status:200,json:{success:true}}));
+      await page.goto(base, {waitUntil:'networkidle'});
+      await waitForHero(page);
+      const about = page.locator('#about');
+      await about.evaluate(el => el.scrollIntoView({block:'start',behavior:'instant'}));
+      await about.getByRole('button', {name:'Start a project',exact:true}).click();
+      const dialog = page.getByRole('dialog', {name:'Start a project',exact:true});
+      await dialog.waitFor();
+      const close = dialog.getByRole('button', {name:'Close project inquiry',exact:true});
+      const name = dialog.locator('#tm-client-name');
+      const email = dialog.locator('#tm-client-email');
+      const notes = dialog.locator('#tm-project-brief');
+      const bounds = await dialog.boundingBox();
+      assert(bounds.x >= 0 && bounds.x+bounds.width <= width+1 && bounds.y >= 0 && bounds.y+bounds.height <= height+1,
+        'The inquiry should fit its mobile viewport: '+JSON.stringify({width,height,bounds}));
+      for (const button of [close, dialog.getByRole('button', {name:'Copy tumaneenstudio@gmail.com',exact:true})]) {
+        const box = await button.boundingBox();
+        assert(box.width >= 44 && box.height >= 44, 'Inquiry utility buttons should have a full touch target');
+      }
+      if (width <= 600) {
+        const n = await name.boundingBox(), e = await email.boundingBox();
+        assert(e.y >= n.y+n.height, 'Mobile name and email fields should stack');
+        const buttons = await dialog.locator('.tm-inquiry-types button').evaluateAll(nodes =>
+          nodes.map(el => ({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y})));
+        assert(buttons[0].y === buttons[1].y && buttons[2].y > buttons[0].y && buttons[2].y === buttons[3].y,
+          'Mobile project choices should form two rows');
+      }
+      await page.screenshot({path:`editorial-snapshots/inquiry-mobile-${width}-open.png`});
+      const longName = 'Fatimah'.repeat(16);
+      const longEmail = 'project.'.repeat(7)+'brief@example.com';
+      const brief = 'A mobile inquiry with a full project brief.\nKeep these details while the keyboard opens.';
+      await name.fill(longName);
+      await email.fill(longEmail);
+      await notes.fill(brief);
+      if (width === 375) {
+        await notes.focus();
+        const pageScroll = await page.evaluate(() => scrollY);
+        await page.evaluate(() => {
+          Object.assign(window.inquiryViewportOverrides, {height:300,offsetTop:80,scale:1});
+          visualViewport.dispatchEvent(new Event('resize'));
+          visualViewport.dispatchEvent(new Event('scroll'));
+        });
+        await page.waitForFunction(() => {
+          const dialog = document.querySelector('#contact-form').getBoundingClientRect();
+          const field = document.querySelector('#tm-project-brief').getBoundingClientRect();
+          return dialog.top >= 80 && dialog.bottom <= 381 && field.top >= dialog.top && field.bottom <= dialog.bottom;
+        });
+        assert.equal(await page.evaluate(() => innerHeight), height, 'The keyboard fixture should preserve the layout viewport');
+        assert.equal(await page.evaluate(() => scrollY), pageScroll, 'Keyboard adaptation should scroll the dialog without moving the portfolio');
+        assert(await notes.evaluate(el => document.activeElement === el), 'Resizing should preserve the focused field');
+        assert.equal(await notes.inputValue(), brief);
+        await page.screenshot({path:'editorial-snapshots/inquiry-mobile-keyboard.png'});
+        await page.evaluate(() => {
+          Object.assign(window.inquiryViewportOverrides, {height:innerHeight,offsetTop:0,scale:1});
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+        await page.waitForFunction(() => document.querySelector('#contact-form').getBoundingClientRect().height > 300);
+        const beforePinch = await dialog.getAttribute('style');
+        await page.evaluate(() => {
+          Object.assign(window.inquiryViewportOverrides, {height:160,offsetTop:100,scale:2});
+          visualViewport.dispatchEvent(new Event('resize'));
+          visualViewport.dispatchEvent(new Event('scroll'));
+        });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await dialog.getAttribute('style'), beforePinch, 'Pinch zoom should not resize the form to keyboard dimensions');
+        await page.evaluate(() => {
+          Object.assign(window.inquiryViewportOverrides, {height:innerHeight,offsetTop:0,scale:1});
+          visualViewport.dispatchEvent(new Event('resize'));
+        });
+      }
+      assert.equal(await name.inputValue(), longName);
+      assert.equal(await email.inputValue(), longEmail);
+      assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth+1), 'The mobile draft should have no horizontal overflow');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), 'The mobile inquiry should not widen the page');
+      await dialog.getByRole('button', {name:'Send inquiry',exact:true}).click();
+      await dialog.getByRole('heading', {name:'Thank you, '+longName+'.',exact:true}).waitFor();
+      assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth+1), 'Long receipt details should wrap inside the mobile dialog');
+      assert.equal(await dialog.locator('.tm-inquiry-result dd').first().innerText(), longEmail);
+      await page.screenshot({path:`editorial-snapshots/inquiry-mobile-${width}-receipt.png`});
+      await close.click();
+      await dialog.waitFor({state:'hidden'});
+      await page.evaluate(() => visualViewport.dispatchEvent(new Event('resize')));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      assert(await page.locator('#contact-form').evaluate(el => ['top','height','bottom'].every(key =>
+        el.style.getPropertyValue('--tm-inquiry-viewport-'+key) === '')), 'Closing the inquiry should remove its viewport overrides');
+    } finally {
+      await page.close();
+    }
+  }
+  console.log('PASS: mobile inquiry layouts, keyboard viewport, long receipts and touch controls.');
+}
+
 async function checkEnding(page, width) {
   const about = page.locator('#about');
   const footer = page.locator('footer.tm-site-footer');
@@ -1543,6 +1647,7 @@ async function checkChapters(page, width) {
 }
 
 try {
+  await checkMobileInquiry();
   await checkInquiryTimeout();
   let brushAtlasUrl;
   for (const [width,height] of sizes) {
@@ -1917,4 +2022,5 @@ try {
   await fallback.close();
   console.log('PASS: locally served editorial lettering, pointer-following comet and hover ring, fine lunar grains, cursor lighting on all four sides, neutral light on exit, independent rotation, responsive portfolio and motion preferences.');
 }finally{await browser.close();}
+
 
