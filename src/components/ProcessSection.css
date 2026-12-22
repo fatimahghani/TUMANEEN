@@ -93,14 +93,14 @@
   inset: -6.5rem 0 0;
   z-index: -1;
   pointer-events: none;
-  background: linear-gradient(0deg, #201917ed, #201917db 31%, #20191794 55%, transparent);
+  background: linear-gradient(0deg, #201917f5, #201917e6 31%, #201917a6 55%, transparent);
 }
 
 .tm-site .tm-process-caption h3 {
   margin: 0;
   color: inherit;
   font-family: var(--tm-headline) !important;
-  font-size: var(--tm-heading-size);
+  font-size: clamp(1.65rem, 1.4rem + .9vw, 2rem);
   font-weight: 600 !important;
   line-height: 1.15;
   letter-spacing: -.025em;
@@ -112,7 +112,8 @@
   justify-self: end;
   color: inherit;
   font-family: var(--tm-caption);
-  font-size: clamp(.95rem, .9rem + .3vw, 1.16rem);
+  font-size: clamp(1rem, .94rem + .35vw, 1.25rem);
+  font-weight: 500;
   line-height: 1.48;
   text-wrap: pretty;
 }
