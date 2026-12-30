@@ -5,44 +5,44 @@ import './ProcessSection.css';
 const STEPS = [
   {
     title: 'Discovery',
-    description: 'We talk through the brief and gather visual references.',
+    description: 'We talk about your goals and audience, then gather visual references.',
+    outcome: 'A clear brief and moodboard',
     image: 'discovery',
     alt: 'A space explorer examines a stone through a magnifying glass.',
-    focus: '50% 1%',
   },
   {
-    title: 'Strategy',
-    description: 'I sketch two or three directions for you to choose from.',
+    title: 'Direction',
+    description: 'I sketch two or three visual directions, and we choose one to develop.',
+    outcome: 'A chosen creative direction',
     image: 'strategy',
     alt: 'A gloved hand plots a course with drafting dividers.',
-    focus: '50% 54%',
   },
   {
     title: 'Design',
-    description: 'I develop the chosen direction through type, color and layouts.',
+    description: 'I bring the direction to life through the logo, colour, typography and layouts.',
+    outcome: 'A cohesive visual identity',
     image: 'design',
     alt: 'A hand aligns a red star cut from paper.',
-    focus: '50% 47%',
   },
   {
-    title: 'Build',
-    description: 'We review the mockups and refine the details together.',
+    title: 'Refine',
+    description: 'We review the designs on mockups and fine-tune the details together.',
+    outcome: 'Refined designs, ready for approval',
     image: 'build',
     alt: 'Tweezers position a red dish on a model space lander.',
-    focus: '50% 61%',
   },
   {
     title: 'Launch',
-    description: 'I hand over the final artwork and files for print or screen.',
+    description: 'I prepare the final artwork and organise your files for print and digital use.',
+    outcome: 'Ready-to-use brand files',
     image: 'launch',
     alt: 'A rocket lifts off above a billowing plume.',
-    focus: '50% 7.5%',
   },
 ];
 
 const IMAGE_ROOT = `${import.meta.env.BASE_URL}assets/process/`;
 const LAST_STEP = STEPS.length - 1;
-const MOVING_LAYOUT = '(prefers-reduced-motion: no-preference) and (min-height: 480px)';
+const MOVING_LAYOUT = '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (min-height: 480px), (prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 680px)';
 const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
 const stepNumber = (n: number) => String(n).padStart(2, '0');
 
@@ -86,7 +86,7 @@ export function ProcessSection() {
       previous = position;
 
       const index = Math.floor(position);
-      // Let each image settle briefly around its natural scroll destination.
+      // Let each step settle briefly around its natural scroll destination.
       const t = clampUnit((position - index - .12) / .76);
       const slide = index + t * t * (3 - 2 * t);
       setActiveStep(Math.round(slide));
@@ -101,10 +101,6 @@ export function ProcessSection() {
         });
       } else {
         track.style.setProperty('--process-x', `${-slide * width}px`);
-        frames.forEach((frame, i) => {
-          const distance = Math.max(-1, Math.min(1, slide - i));
-          frame.style.setProperty('--process-pan', `${distance * width * .035}px`);
-        });
       }
     };
 
@@ -154,23 +150,24 @@ export function ProcessSection() {
       <div ref={stageRef} className="tm-process-stage">
         <div className="tm-process-window">
           <div ref={trackRef} className="tm-process-track">
-            {STEPS.map(step => (
+            {STEPS.map((step, index) => (
               <article key={step.image} className="tm-process-frame" aria-labelledby={`tm-step-${step.image}`}>
                 <picture className="tm-process-picture">
-                  <source media="(max-width: 767px) and (orientation: portrait)"
-                    srcSet={`${IMAGE_ROOT}space-${step.image}-portrait.webp`} />
                   <img src={`${IMAGE_ROOT}space-${step.image}.webp`}
-                    alt={step.alt} style={{ objectPosition: step.focus }} loading="lazy" decoding="async" />
+                    alt={step.alt} width={1536} height={1024} loading="lazy" decoding="async" />
                 </picture>
                 <div className="tm-process-caption">
+                  <div className="tm-process-kicker"><span>{stepNumber(index + 1)}</span><span>My process</span></div>
                   <h3 id={`tm-step-${step.image}`}>{step.title}</h3>
-                  <p>{step.description}</p>
+                  <p className="tm-process-description">{step.description}</p>
+                  <div className="tm-process-outcome"><span>What you get</span><strong>{step.outcome}</strong></div>
                 </div>
               </article>
             ))}
           </div>
         </div>
         <div className="tm-process-controls">
+          <span className="tm-process-scroll-hint" aria-hidden="true">Scroll to explore</span>
           <div className="tm-process-progress" aria-hidden="true"><span /></div>
           <button type="button" aria-label="Previous process step"
             disabled={activeStep === 0} onClick={() => goTo(activeStep - 1)}>
