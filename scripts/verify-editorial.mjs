@@ -642,7 +642,7 @@ async function checkProjectGallery(page, width) {
   const lastCover = section.getByRole('button',{name:'Open Poster Typography case study',exact:true});
   await firstCover.focus();
   await page.keyboard.press('Enter');
-  const caseStudy = page.locator('.tm-case-modal');
+  const caseStudy = page.locator('.tm-brand-showcase');
   await caseStudy.waitFor({state:'visible'});
   await caseStudy.locator('img').first().evaluate(image => image.decode());
   await page.keyboard.press('Escape');
@@ -689,6 +689,47 @@ async function checkProjectGallery(page, width) {
   assert(await index.locator('.tm-epok-index-row').first().evaluate(el => el === document.activeElement), 'Tab should reach the first index entry');
   await page.keyboard.press('Escape');
   await index.waitFor({state:'hidden'});
+  await checkGalleryFocus(indexButton);
+
+  // Opening from the index should retain its trigger through artwork and project navigation.
+  await page.keyboard.press('Enter');
+  await index.waitFor({state:'visible'});
+  await index.getByRole('button', {name:/RIWAQ Fragrances/}).click();
+  await index.waitFor({state:'hidden'});
+  await caseStudy.getByRole('heading', {name:'RIWAQ', exact:true}).waitFor();
+  const galleryPage = caseStudy.locator('.tm-brand-showcase__page');
+  const artwork = caseStudy.locator('.tm-brand-showcase__gallery').getByRole('button').first();
+  await artwork.scrollIntoViewIfNeeded();
+  await artwork.locator('img').evaluate(image => image.decode());
+  await artwork.focus();
+  const artworkLabel = await artwork.getAttribute('aria-label');
+  const beforeArtwork = await artwork.evaluate(button => ({
+    scrollTop:button.closest('.tm-brand-showcase__page').scrollTop,
+    source:button.querySelector('img').currentSrc,
+  }));
+  assert(beforeArtwork.scrollTop > 0, 'The artwork check should exercise a scrolled gallery');
+  await page.keyboard.press('Enter');
+  const artworkViewer = caseStudy.locator('.tm-brand-artwork-viewer[role="dialog"]');
+  await artworkViewer.waitFor({state:'visible'});
+  await artworkViewer.locator('img').evaluate(image => image.decode());
+  assert.equal(await artworkViewer.locator('img').evaluate(image => image.currentSrc), beforeArtwork.source,
+    'Expanding a gallery crop should open the complete original artwork');
+  await page.keyboard.press('Escape');
+  await artworkViewer.waitFor({state:'hidden'});
+  await page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, artworkLabel);
+  assert(await caseStudy.isVisible(), 'Escape from artwork should keep the branding gallery open');
+  assert(Math.abs(await galleryPage.evaluate(el => el.scrollTop) - beforeArtwork.scrollTop) < 2,
+    'Closing artwork should preserve the gallery scroll position');
+
+  const identityDetails = caseStudy.locator('.tm-brand-showcase__details');
+  await identityDetails.locator('summary').click();
+  assert(await identityDetails.evaluate(el => el.open), 'Identity details should expand before changing projects');
+  await caseStudy.getByRole('button', {name:/^Next project/}).click();
+  await caseStudy.getByRole('heading', {name:'Roast & Rhythm', exact:true}).waitFor();
+  assert.equal(await galleryPage.evaluate(el => el.scrollTop), 0, 'The next project should begin at the top');
+  assert.equal(await identityDetails.evaluate(el => el.open), false, 'The next project should start with identity details closed');
+  await page.keyboard.press('Escape');
+  await caseStudy.waitFor({state:'hidden'});
   await checkGalleryFocus(indexButton);
 }
 
@@ -1132,12 +1173,28 @@ async function checkInquiry(page, width) {
   if (width === 1440) {
     const cover = page.getByRole('button', {name:'Open LUMERA case study', exact:true});
     await cover.click();
-    await page.locator('.tm-case-modal').getByRole('button', {name:'Inquire', exact:true}).first().click();
+    const gallery = page.locator('.tm-brand-showcase');
+    await gallery.getByRole('button', {name:'Start a similar project', exact:true}).click();
     await dialog.waitFor();
     assert.equal(await form.getByRole('button', {name:'Packaging', exact:true}).getAttribute('aria-pressed'), 'true');
     assert.match(await form.locator('textarea').inputValue(), /LUMERA/);
     await close.click();
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Open LUMERA case study');
+
+    // A live hash change must replace the gallery, so its keyboard trap cannot interfere with inquiry.
+    await cover.click();
+    await gallery.waitFor({state:'visible'});
+    await page.evaluate(() => { window.location.hash = '#contact-form'; });
+    await gallery.waitFor({state:'hidden'});
+    await dialog.waitFor();
+    assert(await dialog.evaluate(el => el.contains(document.activeElement)), 'Hash inquiry should receive focus after closing the gallery');
+    await page.keyboard.press('Tab');
+    assert(await dialog.evaluate(el => el.contains(document.activeElement)), 'Tab should remain inside the active inquiry dialog');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await page.waitForURL('**/#about');
+    await page.waitForFunction(() => document.activeElement?.id === 'tm-start-project');
+
     await page.goto(base+'#contact-form');
     await dialog.waitFor();
     await page.keyboard.press('Escape');

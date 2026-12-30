@@ -146,6 +146,8 @@ export default function App() {
 
   const openInquiry = useCallback((trigger: HTMLElement | null) => {
     inquiryTrigger.current = trigger;
+    setSelectedProjectId(null);
+    setIsAllProjectsOpen(false);
     setInquiryOpen(true);
   }, []);
 
@@ -178,7 +180,6 @@ export default function App() {
   }, [openInquiry]);
 
   const handleSelectScopeFromModal = (discipline: ProjectDiscipline, projectTitle: string) => {
-    setSelectedProjectId(null);
     if (discipline === 'Packaging') setServiceId('packaging-design');
     else if (discipline === 'Brand Identity') setServiceId('brand-identity');
     const brief = `Inquiring about a ${discipline} project similar to "${projectTitle}".`;
