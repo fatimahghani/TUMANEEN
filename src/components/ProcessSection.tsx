@@ -1,185 +1,129 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import './ProcessSection.css';
 
 const STEPS = [
   {
-    title: 'Discovery',
+    key: 'discovery', title: 'Discovery', headline: 'Start with your story.',
     description: 'We talk about your goals and audience, then gather visual references.',
     outcome: 'A clear brief and moodboard',
-    image: 'discovery',
-    alt: 'A space explorer examines a stone through a magnifying glass.',
+    alt: 'An open research notebook, a magnifying glass and paper colour swatches.',
   },
   {
-    title: 'Direction',
-    description: 'I sketch two or three visual directions, and we choose one to develop.',
+    key: 'direction', title: 'Direction', headline: 'Find the right direction.',
+    description: 'I explore two or three visual directions, and we choose one to develop.',
     outcome: 'A chosen creative direction',
-    image: 'strategy',
-    alt: 'A gloved hand plots a course with drafting dividers.',
+    alt: 'Drafting dividers beside two sketched logo directions and colour samples.',
   },
   {
-    title: 'Design',
+    key: 'design', title: 'Design', headline: 'Shape the identity.',
     description: 'I bring the direction to life through the logo, colour, typography and layouts.',
     outcome: 'A cohesive visual identity',
-    image: 'design',
-    alt: 'A hand aligns a red star cut from paper.',
+    alt: 'A burgundy paper star beside an Aa type specimen and colour swatches.',
   },
   {
-    title: 'Refine',
+    key: 'refine', title: 'Refine', headline: 'Make every detail count.',
     description: 'We review the designs on mockups and fine-tune the details together.',
     outcome: 'Refined designs, ready for approval',
-    image: 'build',
-    alt: 'Tweezers position a red dish on a model space lander.',
+    alt: 'A printed logo proof, a pencil and an eraser for the final refinements.',
   },
   {
-    title: 'Launch',
+    key: 'launch', title: 'Launch', headline: 'Ready for the world.',
     description: 'I prepare the final artwork and organise your files for print and digital use.',
     outcome: 'Ready-to-use brand files',
-    image: 'launch',
-    alt: 'A rocket lifts off above a billowing plume.',
+    alt: 'A closed project envelope with a rocket stamp and finished brand cards.',
   },
 ];
 
 const IMAGE_ROOT = `${import.meta.env.BASE_URL}assets/process/`;
-const LAST_STEP = STEPS.length - 1;
-const MOVING_LAYOUT = '(prefers-reduced-motion: no-preference) and (min-width: 768px) and (min-height: 480px), (prefers-reduced-motion: no-preference) and (max-width: 767px) and (min-height: 680px)';
-const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
-const stepNumber = (n: number) => String(n).padStart(2, '0');
+const COMPACT_LAYOUT = '(max-width: 767px)';
+const stepNumber = (index: number) => String(index + 1).padStart(2, '0');
 
 export function ProcessSection() {
   const sectionRef = useRef<HTMLElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const trackRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [activeStep, setActiveStep] = useState(0);
+  const [compact, setCompact] = useState(false);
+  const [loadArtwork, setLoadArtwork] = useState(false);
 
-  useLayoutEffect(() => {
-    const section = sectionRef.current;
-    const stage = stageRef.current;
-    const track = trackRef.current;
-    if (!section || !stage || !track) return;
-
-    const frames = Array.from(track.querySelectorAll<HTMLElement>('.tm-process-frame'));
-    const moving = matchMedia(MOVING_LAYOUT);
-    const portraitStack = matchMedia('(max-width: 767px)');
-    let travel = 0;
-    let width = 0;
-    let raf = 0;
-    let previous = -1;
-
-    const paint = () => {
-      raf = 0;
-      const top = section.getBoundingClientRect().top;
-      if (!moving.matches || !travel) {
-        // In reading mode the articles have their natural heights.
-        const line = window.innerHeight * .5;
-        const index = frames.findIndex(frame => frame.getBoundingClientRect().bottom > line);
-        const current = index === -1 ? LAST_STEP : index;
-        if (current !== previous) {
-          setActiveStep(current);
-          previous = current;
-        }
-        return;
-      }
-
-      const position = clampUnit(-top / travel) * LAST_STEP;
-      if (position === previous) return;
-      previous = position;
-
-      const index = Math.floor(position);
-      // Let each step settle briefly around its natural scroll destination.
-      const t = clampUnit((position - index - .12) / .76);
-      const slide = index + t * t * (3 - 2 * t);
-      setActiveStep(Math.round(slide));
-      stage.style.setProperty('--process-progress', String((slide + 1) / STEPS.length));
-
-      if (portraitStack.matches) {
-        frames.forEach((frame, i) => {
-          const covered = clampUnit(slide - i);
-          frame.style.setProperty('--process-rise', `${100 * clampUnit(i - slide)}%`);
-          frame.style.setProperty('--process-depth', String(1 - .045 * covered));
-          frame.style.setProperty('--process-shade', String(.26 * covered));
-        });
-      } else {
-        track.style.setProperty('--process-x', `${-slide * width}px`);
-      }
-    };
-
-    const measure = () => {
-      previous = -1;
-      width = stage.clientWidth;
-      travel = section.offsetHeight - stage.offsetHeight;
-      paint();
-    };
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(paint);
-    };
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(stage);
-    observer.observe(section);
-    moving.addEventListener('change', measure);
-    portraitStack.addEventListener('change', measure);
-    window.addEventListener('scroll', schedule, { passive: true });
-    return () => {
-      cancelAnimationFrame(raf);
-      observer.disconnect();
-      moving.removeEventListener('change', measure);
-      portraitStack.removeEventListener('change', measure);
-      window.removeEventListener('scroll', schedule);
-    };
+  useEffect(() => {
+    const media = window.matchMedia(COMPACT_LAYOUT);
+    const update = () => setCompact(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
   }, []);
 
-  const goTo = (index: number) => {
+  useEffect(() => {
     const section = sectionRef.current;
-    const stage = stageRef.current;
-    if (!section || !stage || index < 0 || index > LAST_STEP) return;
-    if (!matchMedia(MOVING_LAYOUT).matches) {
-      trackRef.current?.children[index]?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    if (!section) return;
+    if (!('IntersectionObserver' in window)) {
+      setLoadArtwork(true);
       return;
     }
-    const top = window.scrollY + section.getBoundingClientRect().top;
-    const travel = section.offsetHeight - stage.offsetHeight;
-    window.scrollTo({ top: top + travel * index / LAST_STEP, behavior: 'smooth' });
+    // Prepare the other files as the archive approaches, before a tab is opened.
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setLoadArtwork(true);
+      observer.disconnect();
+    }, { rootMargin: '600px' });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next: number;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowRight': next = (index + 1) % STEPS.length; break;
+      case 'ArrowUp':
+      case 'ArrowLeft': next = (index + STEPS.length - 1) % STEPS.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = STEPS.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    setActiveStep(next);
+    tabRefs.current[next]?.focus({ preventScroll: true });
   };
 
   return (
-    <section ref={sectionRef} id="process" className="tm-process" aria-labelledby="tm-process-title"
-      data-active-step={activeStep + 1} style={{ '--process-steps': STEPS.length } as CSSProperties}>
+    <section ref={sectionRef} id="process" className="tm-process"
+      aria-labelledby="tm-process-title" data-active-step={activeStep + 1}>
       <h2 id="tm-process-title" className="sr-only">Process</h2>
-      <div ref={stageRef} className="tm-process-stage">
-        <div className="tm-process-window">
-          <div ref={trackRef} className="tm-process-track">
-            {STEPS.map((step, index) => (
-              <article key={step.image} className="tm-process-frame" aria-labelledby={`tm-step-${step.image}`}>
-                <picture className="tm-process-picture">
-                  <img src={`${IMAGE_ROOT}space-${step.image}.webp`}
-                    alt={step.alt} width={1536} height={1024} loading="lazy" decoding="async" />
-                </picture>
-                <div className="tm-process-caption">
-                  <div className="tm-process-kicker"><span>{stepNumber(index + 1)}</span><span>My process</span></div>
-                  <h3 id={`tm-step-${step.image}`}>{step.title}</h3>
-                  <p className="tm-process-description">{step.description}</p>
-                  <div className="tm-process-outcome"><span>What you get</span><strong>{step.outcome}</strong></div>
-                </div>
-              </article>
-            ))}
-          </div>
+      <div className="tm-process-stage">
+        <div className="tm-process-tabs" role="tablist" aria-label="Design process stages"
+          aria-orientation={compact ? 'horizontal' : 'vertical'}>
+          {STEPS.map((step, index) => (
+            <button key={step.key} ref={element => { tabRefs.current[index] = element; }}
+              className="tm-process-tab" id={`tm-process-tab-${step.key}`} type="button"
+              role="tab" aria-selected={activeStep === index}
+              aria-controls={`tm-process-panel-${step.key}`} tabIndex={activeStep === index ? 0 : -1}
+              onClick={() => setActiveStep(index)} onKeyDown={event => handleTabKeyDown(event, index)}>
+              <span className="tm-process-tab-number" aria-hidden="true">{stepNumber(index)}</span>
+              <span>{step.title}</span>
+            </button>
+          ))}
         </div>
-        <div className="tm-process-controls">
-          <span className="tm-process-scroll-hint" aria-hidden="true">Scroll to explore</span>
-          <div className="tm-process-progress" aria-hidden="true"><span /></div>
-          <button type="button" aria-label="Previous process step"
-            disabled={activeStep === 0} onClick={() => goTo(activeStep - 1)}>
-            <ArrowLeft size={18} aria-hidden="true" />
-          </button>
-          <span className="tm-process-count" aria-live="polite" aria-atomic="true">
-            <span className="sr-only">Step </span>{stepNumber(activeStep + 1)} / {stepNumber(STEPS.length)}
-          </span>
-          <button type="button" aria-label="Next process step"
-            disabled={activeStep === LAST_STEP} onClick={() => goTo(activeStep + 1)}>
-            <ArrowRight size={18} aria-hidden="true" />
-          </button>
+        <div className="tm-process-sheet">
+          {STEPS.map((step, index) => (
+            <article key={step.key} className="tm-process-frame" id={`tm-process-panel-${step.key}`}
+              role="tabpanel" aria-labelledby={`tm-process-tab-${step.key}`}
+              tabIndex={activeStep === index ? 0 : -1} hidden={activeStep !== index} data-step={step.key}>
+              <div className="tm-process-caption">
+                <div className="tm-process-kicker" aria-hidden="true">{stepNumber(index)}</div>
+                <h3>{step.headline}</h3>
+                <p className="tm-process-description">{step.description}</p>
+                <div className="tm-process-outcome">
+                  <span>What you get</span>
+                  <strong>{step.outcome}</strong>
+                </div>
+              </div>
+              <picture className="tm-process-picture">
+                <img src={`${IMAGE_ROOT}archive-${step.key}.webp`} alt={step.alt}
+                  width={1536} height={1024} loading={loadArtwork ? 'eager' : 'lazy'} decoding="async" />
+              </picture>
+            </article>
+          ))}
         </div>
       </div>
     </section>
