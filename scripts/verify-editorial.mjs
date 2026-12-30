@@ -946,11 +946,18 @@ async function checkPosterDeck(page, width) {
     assert(await archive.locator('.tm-poster-card').evaluateAll(cards => cards.every(card =>
       getComputedStyle(card).transform === 'none' && card.getBoundingClientRect().right <= innerWidth+1)),
       'Short landscape screens should use the readable, untransformed grid');
-    const shortProcess = await page.locator('#process .tm-process-frame').evaluateAll(steps =>
-      steps.map(step => step.getBoundingClientRect().toJSON()));
-    assert(shortProcess.length === 5 && shortProcess.every((step,i) => step.width<=812 &&
-      step.height>0 && (i===0 || step.top>=shortProcess[i-1].bottom-1)),
-      'Short landscape screens should show the five Process images in a vertical stack');
+    const shortProcess = await page.locator('#process').evaluate(section => {
+      const tabs = [...section.querySelectorAll('[role="tab"]')];
+      const panels = [...section.querySelectorAll('[role="tabpanel"]')].filter(panel => !panel.hidden);
+      const rect = node => node.getBoundingClientRect().toJSON();
+      return {tabs:tabs.map(rect), panels:panels.map(rect),
+        stage:getComputedStyle(section.querySelector('.tm-process-stage')).position,
+        overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    assert(shortProcess.tabs.length === 5 && shortProcess.panels.length === 1 &&
+      !['fixed','sticky'].includes(shortProcess.stage) && shortProcess.overflow<=2 &&
+      [...shortProcess.tabs,...shortProcess.panels].every(box => box.width>0 && box.height>0 && box.left>=-1 && box.right<=812+1),
+      'Short landscape screens should retain all five tabs and one readable Process panel in normal flow');
     await page.setViewportSize({width,height});
     await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'pan' &&
       document.querySelector('#posters').dataset.layout === 'moving' &&
@@ -958,169 +965,126 @@ async function checkPosterDeck(page, width) {
   }
 }
 
-async function checkProcessSequence(page, width) {
+async function checkProcessArchive(page, width) {
   await page.emulateMedia({reducedMotion:'no-preference'});
   const section = page.getByRole('region', {name:'Process', exact:true});
   assert.equal(await section.getByRole('heading', {level:2, name:'Process', exact:true}).count(), 1,
     'Process should retain its accessible chapter heading');
-  const frames = section.locator('.tm-process-frame');
+  const names = ['Discovery','Direction','Design','Refine','Launch'];
+  const tabs = section.getByRole('tab');
+  const panels = section.locator('[role="tabpanel"]');
+  const tablist = section.getByRole('tablist', {name:'Design process stages'});
+  assert.equal(await tablist.count(), 1);
+  assert.equal(await tabs.count(), 5, 'Keep every Process stage visible as a named tab');
+  assert.equal(await panels.count(), 5, 'Each tab should own a corresponding panel');
+  assert.deepEqual(await tabs.allTextContents().then(labels => labels.map((label,index) => label.includes(names[index]))),
+    [true,true,true,true,true], 'Keep the five stages in their intended order');
   assert.equal(await section.locator('video').count(), 0, 'Process should use still images throughout');
-  assert.equal(await frames.count(), 5);
-  const images = frames.locator('img');
-  assert.equal(await images.count(), 5, 'Each step should show its own still');
-  const stepNames = ['discovery','strategy','design','build','launch'];
-  const sources = [];
-  const seek = fraction => section.evaluate(async (el,fraction) => {
-    const stage = el.querySelector('.tm-process-stage');
-    const travel = el.offsetHeight - stage.offsetHeight;
-    window.scrollTo({top:scrollY+el.getBoundingClientRect().top+travel*fraction, behavior:'instant'});
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  }, fraction);
-  const geometry = () => frames.evaluateAll(els => els.map(el => {
-    const rect = el.getBoundingClientRect();
-    const image = el.querySelector('img').getBoundingClientRect();
-    return {left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,width:rect.width,
-      imageOffset:image.left-rect.left,shade:Number(getComputedStyle(el.querySelector('.tm-process-picture'),'::after').opacity)};
-  }));
+  assert.equal(await section.getByRole('button', {name:/^(Previous|Next) process step$/}).count(), 0,
+    'The archive should use its five tabs instead of slideshow controls');
   const {height} = page.viewportSize();
-  const previous = section.getByRole('button',{name:'Previous process step'});
-  const next = section.getByRole('button',{name:'Next process step'});
-  await seek(0);
-  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '1' &&
-    getComputedStyle(document.querySelector('.tm-process-stage')).position === 'sticky');
-  const opening = await geometry();
-  const {stage, window:contentWindow, controls} = await section.evaluate(el => {
-    const rect = selector => el.querySelector(selector).getBoundingClientRect().toJSON();
-    return {stage:rect('.tm-process-stage'),window:rect('.tm-process-window'),controls:rect('.tm-process-controls')};
-  });
-  assert(Math.abs(stage.left)<2 && Math.abs(stage.top)<2 && Math.abs(stage.right-width)<2 &&
-    Math.abs(stage.bottom-height)<2, 'The sticky Process stage should fill the viewport');
-  assert(['left','top','right','bottom'].every(edge =>
-    Math.abs(opening[0][edge]-stage[edge])<2 && Math.abs(contentWindow[edge]-stage[edge])<2),
-    'The first Process spread should occupy the full stage');
-  assert(controls.width>0 && controls.height>0 && controls.top>height/2 && controls.bottom<=height+1,
-    'Process navigation should remain reachable near the bottom of the stage');
-  await images.first().evaluate(image => image.decode());
-  await page.screenshot({path:`editorial-snapshots/process-${width}-discovery.png`});
-
-  await seek(.125);
-  const between = await geometry();
-  if (width < 768) {
-    assert(between[1].top < opening[1].top-10 && between[1].top > 0 &&
-      Math.abs(between[1].left) < 2 && between[0].width < opening[0].width-2 && between[0].shade>opening[0].shade,
-      'On phones the next still should rise as the previous frame recedes and dims');
-  } else {
-    assert(between[1].left < opening[1].left-10 && between[1].left > 0 &&
-      Math.abs(between[1].top-opening[1].top) < 2 && Math.abs(between[0].imageOffset-opening[0].imageOffset)<2,
-      'On desktop whole steps should move horizontally while complete artwork stays fixed within its frame');
-  }
-  await images.nth(1).evaluate(image => image.decode());
-  await page.screenshot({path:`editorial-snapshots/process-${width}-transition.png`});
-  await seek(0);
-  const returned = await geometry();
-  assert(Math.abs(returned[0].left-opening[0].left)<2 && Math.abs(returned[0].top-opening[0].top)<2,
-    'Reverse scrolling should return to the original composition');
-
-  for (let i=0; i<5; i++) {
-    await seek(i/4);
+  const showArchive = () => section.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  await showArchive();
+  const within = (inner, outer) => inner.width>0 && inner.height>0 &&
+    inner.left>=outer.left-2 && inner.top>=outer.top-2 && inner.right<=outer.right+2 && inner.bottom<=outer.bottom+2;
+  const apart = (a,b) => a.right<=b.left+1 || b.right<=a.left+1 || a.bottom<=b.top+1 || b.bottom<=a.top+1;
+  const verifyPanel = async i => {
     await page.waitForFunction(index => document.querySelector('#process').dataset.activeStep === String(index+1), i);
-    const info = await frames.nth(i).evaluate(async frame => {
+    assert.equal(await section.getByRole('tabpanel').count(), 1, 'Only the selected Process panel should be exposed');
+    assert.equal(await section.getByRole('tabpanel', {name:names[i],exact:true}).count(), 1,
+      'The selected panel should be named by its corresponding stage tab');
+    assert.equal(await section.getByRole('tab', {selected:true}).count(), 1);
+    const linkage = await tabs.evaluateAll((items,index) => items.map((tab,i) => {
+      const panel = document.getElementById(tab.getAttribute('aria-controls'));
+      return {selected:tab.getAttribute('aria-selected'), tabIndex:tab.tabIndex,
+        linked:Boolean(panel && panel.getAttribute('role') === 'tabpanel' && panel.getAttribute('aria-labelledby') === tab.id),
+        hidden:panel?.hidden, panelTabIndex:panel?.tabIndex, expected:i===index};
+    }), i);
+    assert(linkage.every(item => item.linked && item.selected === String(item.expected) &&
+      item.tabIndex === (item.expected ? 0 : -1) && item.hidden === !item.expected &&
+      (!item.expected || item.panelTabIndex === 0)), 'Keep tab selection, roving focus and panel ownership synchronized');
+    const info = await panels.nth(i).evaluate(async frame => {
       const image = frame.querySelector('img');
       await image.decode();
       const rect = node => node.getBoundingClientRect().toJSON();
       const imageStyle = getComputedStyle(image);
-      return {src:image.currentSrc, width:image.naturalWidth, height:image.naturalHeight,
+      const section = frame.closest('#process');
+      const tabs = [...section.querySelectorAll('[role="tab"]')];
+      return {src:image.currentSrc, width:image.naturalWidth, height:image.naturalHeight, alt:image.alt,
         frame:rect(frame), panel:rect(frame.querySelector('.tm-process-picture')), img:rect(image),
         fit:imageStyle.objectFit, transform:imageStyle.transform,
-        caption:rect(frame.querySelector('.tm-process-caption')), kicker:rect(frame.querySelector('.tm-process-kicker')),
-        title:rect(frame.querySelector('h3')), description:rect(frame.querySelector('.tm-process-description')),
-        outcome:rect(frame.querySelector('.tm-process-outcome'))};
+        title:frame.querySelector('h3').textContent.trim(),
+        description:frame.querySelector('.tm-process-description').textContent.trim(),
+        outcome:frame.querySelector('.tm-process-outcome strong').textContent.trim(),
+        caption:rect(frame.querySelector('.tm-process-caption')),
+        copy:[...frame.querySelectorAll('.tm-process-kicker,h3,.tm-process-description,.tm-process-outcome')].map(rect),
+        tabs:tabs.map(tab => ({box:rect(tab), fits:tab.scrollWidth<=tab.clientWidth+2})),
+        stage:getComputedStyle(section.querySelector('.tm-process-stage')).position,
+        overflow:document.documentElement.scrollWidth-innerWidth,
+        contentFits:frame.scrollHeight<=frame.clientHeight+2};
     });
-    const within = (inner, outer) => inner.width>0 && inner.height>0 &&
-      inner.left>=outer.left-2 && inner.top>=outer.top-2 && inner.right<=outer.right+2 && inner.bottom<=outer.bottom+2;
+    assert(info.title && info.description && info.outcome && info.alt,
+      'Every stage needs a heading, explanation, outcome and image description');
+    assert.equal(new URL(info.src).pathname.split('/').at(-1), `archive-${names[i].toLowerCase()}.webp`,
+      'Each selected stage should show its corresponding archive illustration');
     assert(info.width > info.height && info.height > 0 && info.fit === 'contain' && info.transform === 'none' &&
       within(info.img, info.panel) && within(info.panel, info.frame) &&
-      info.panel.width < info.frame.width-2 && info.panel.height < info.frame.height-2,
-      'Every step should show its complete landscape artwork in a smaller contained panel: '+JSON.stringify(info));
-    assert(info.panel.right<=info.caption.left+1 || info.caption.right<=info.panel.left+1 ||
-      info.panel.bottom<=info.caption.top+1 || info.caption.bottom<=info.panel.top+1,
-      'The Process explanation should sit beside or above its artwork without overlap');
-    assert([info.kicker,info.title,info.description,info.outcome].every(box => box.width>0 && box.height>0 &&
-      box.left>=-1 && box.right<=width+1 && box.top>=-1 && box.bottom<=height+1),
-      'The current step’s label, name, description and outcome should be entirely visible');
-    assert([info.panel,info.caption].every(box => box.bottom<=controls.top+1 ||
-      box.right<=controls.left+1 || box.left>=controls.right-1),
-      'Process artwork and captions should clear the navigation controls');
-    assert((await section.locator('.tm-process-count').innerText()).includes(String(i+1).padStart(2,'0')+' / 05'),
-      'The visible step count should follow scrolling');
-    const progress = await section.locator('.tm-process-progress').evaluate(bar =>
-      bar.firstElementChild.getBoundingClientRect().width / bar.getBoundingClientRect().width);
-    assert(Math.abs(progress-(i+1)/5)<.015, 'The progress line should show the current step');
-    sources.push(info.src);
-    if (i > 0) await page.screenshot({path:`editorial-snapshots/process-${width}-${stepNames[i]}.png`});
-  }
-  assert.equal(new Set(sources).size, 5, 'Give every Process step a distinct image');
-  const waitForStepToSettle = async index => {
-    const result = await section.evaluate(async (el, index) => {
-      const stage = el.querySelector('.tm-process-stage');
-      const target = (el.offsetHeight-stage.offsetHeight)*index/(el.querySelectorAll('.tm-process-frame').length-1);
-      const deadline = performance.now()+5000;
-      let stableFrames = 0;
-      let offset = NaN;
-      do {
-        await new Promise(requestAnimationFrame);
-        const currentOffset = -el.getBoundingClientRect().top;
-        const reached = el.dataset.activeStep === String(index+1) && Math.abs(currentOffset-target)<2;
-        stableFrames = reached && Math.abs(currentOffset-offset)<.1 ? stableFrames+1 : 0;
-        offset = currentOffset;
-      } while (stableFrames < 3 && performance.now()<deadline);
-      return {settled:stableFrames===3, expectedStep:index+1, activeStep:el.dataset.activeStep, target, offset};
-    }, index);
-    assert(result.settled, 'Process navigation should finish at the requested step: '+JSON.stringify(result));
+      info.panel.width < info.frame.width-2,
+      'Show the complete landscape artwork inside its folder, without cropping or overscan: '+JSON.stringify(info));
+    assert(apart(info.panel,info.caption) && info.copy.every(box => within(box,info.frame)),
+      'The active explanation and outcome should fit the folder and stay separate from the artwork');
+    assert(info.overflow<=2 && info.contentFits && info.frame.left>=-1 && info.frame.right<=width+1 &&
+      info.tabs.every(tab => tab.fits && tab.box.width>=44 && tab.box.height>=44 &&
+        tab.box.left>=-1 && tab.box.right<=width+1 && apart(tab.box,info.caption) && apart(tab.box,info.panel)),
+      'All five tabs and the selected content should fit without clipping or horizontal overflow: '+JSON.stringify(info));
+    assert(!['fixed','sticky'].includes(info.stage), 'The Process folder should stay in normal page flow');
+    return info;
   };
-  await previous.click();
-  await waitForStepToSettle(3);
-  await previous.focus();
-  await previous.press('Enter');
-  await waitForStepToSettle(2);
-  await next.click();
-  await waitForStepToSettle(3);
-  await seek(1);
-  await waitForStepToSettle(4);
-  const advancePastStage = distance => section.evaluate(async (el,distance) => {
-    window.scrollBy({top:distance,behavior:'instant'});
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const stage = el.querySelector('.tm-process-stage').getBoundingClientRect();
-    const about = document.querySelector('#about').getBoundingClientRect();
-    return {stageTop:stage.top,stageBottom:stage.bottom,sectionBottom:el.getBoundingClientRect().bottom,
-      aboutTop:about.top,aboutBottom:about.bottom,viewport:innerHeight};
-  }, distance);
-  const boundary = await advancePastStage(height/3);
-  assert(boundary.stageTop < 0 && boundary.stageBottom > 0 && boundary.aboutTop < boundary.viewport &&
-    Math.abs(boundary.stageBottom-boundary.sectionBottom)<2 && Math.abs(boundary.sectionBottom-boundary.aboutTop)<2,
-    'The stage should release and meet About at a shared edge inside the viewport: '+JSON.stringify(boundary));
-  const released = await advancePastStage(height);
-  assert(released.stageBottom<=0 && released.aboutTop<=0 && released.aboutBottom>0,
-    'Continued scrolling should move Process fully offscreen and reveal About: '+JSON.stringify(released));
-
+  const sources = [], descriptions = [], outcomes = [];
+  for (let i=0; i<names.length; i++) {
+    await tabs.nth(i).click();
+    const info = await verifyPanel(i);
+    sources.push(info.src);
+    descriptions.push(info.description);
+    outcomes.push(info.outcome);
+    if (width === 375 || width === 1440) {
+      await showArchive();
+      await page.screenshot({path:`editorial-snapshots/process-${width}-${names[i].toLowerCase()}.png`, animations:'disabled'});
+    }
+  }
+  assert.equal(new Set(sources).size, 5, 'Every stage should show distinct artwork');
+  assert.equal(new Set(descriptions).size, 5, 'Every stage should show its own explanation');
+  assert.equal(new Set(outcomes).size, 5, 'Every stage should show its own outcome');
+  assert.equal(await tablist.getAttribute('aria-orientation'), width<=767 ? 'horizontal' : 'vertical');
+  if (width === 375 || width === 1440) {
+    await tabs.first().click();
+    await tabs.first().focus();
+    for (const [key,index] of [['ArrowDown',1],['ArrowRight',2],['End',4],['ArrowDown',0],['ArrowLeft',4],['Home',0],['ArrowUp',4]]) {
+      await page.keyboard.press(key);
+      await verifyPanel(index);
+      assert(await tabs.nth(index).evaluate(tab => tab === document.activeElement), key+' should activate and focus the expected tab');
+    }
+    await page.keyboard.press('Tab');
+    assert(await panels.last().evaluate(panel => panel === document.activeElement),
+      'Tab should enter the selected panel instead of visiting inactive stages');
+    await page.keyboard.press('Shift+Tab');
+    assert(await tabs.last().evaluate(tab => tab === document.activeElement), 'Shift+Tab should return to the selected tab');
+  }
+  await tabs.first().click();
+  await showArchive();
+  await page.evaluate(() => scrollBy({top:120,behavior:'instant'}));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await section.getAttribute('data-active-step'), '1', 'Ordinary page scrolling must not change the selected folder');
   if (width === 375) {
     await page.setViewportSize({width,height:640});
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tm-process-stage')).position !== 'sticky');
-    const shortSteps = await frames.evaluateAll(steps => steps.map(step => ({
-      box:step.getBoundingClientRect().toJSON(), transform:getComputedStyle(step).transform,
-      caption:step.querySelector('.tm-process-caption').getBoundingClientRect().toJSON(),
-      panel:step.querySelector('.tm-process-picture').getBoundingClientRect().toJSON(),
-    })));
-    assert(shortSteps.every((step,index) => step.transform === 'none' && step.box.height>0 &&
-      step.box.left>=-1 && step.box.right<=width+1 &&
-      (index===0 || step.box.top>=shortSteps[index-1].box.bottom-1) &&
-      step.caption.top>=step.box.top-1 && step.caption.bottom<=step.panel.top+1 &&
-      step.panel.bottom<=step.box.bottom+1),
-      'Short phones should show every complete explanation and artwork in a natural reading sequence');
-    assert.equal(await next.isVisible(), false, 'The natural reading sequence should not show sticky step controls');
+    await tabs.last().click();
+    await verifyPanel(4);
+    await showArchive();
+    await page.screenshot({path:'editorial-snapshots/process-375-short.png', animations:'disabled'});
     await page.setViewportSize({width,height});
-    await page.waitForFunction(() => getComputedStyle(document.querySelector('.tm-process-stage')).position === 'sticky');
   }
+  await tabs.first().click();
+  await verifyPanel(0);
 }
 
 async function checkInquiry(page, width) {
@@ -1636,10 +1600,11 @@ async function checkChapters(page, width) {
         const rect = title.getBoundingClientRect();
         return rect.width>1 && rect.height>1;
       });
-      const heading = el.id === 'process' ? el.querySelector('.tm-process-caption h3') : el.querySelector('h2');
+      const processPanel = el.id === 'process' ? el.querySelector('[role="tabpanel"]:not([hidden])') : null;
+      const heading = processPanel ? processPanel.querySelector('.tm-process-caption h3') : el.querySelector('h2');
       const processCopy = el.id === 'process'
         ? ['.tm-process-description','.tm-process-outcome strong','.tm-process-outcome > span','.tm-process-kicker'].map(selector => {
-          const node = el.querySelector(selector), textStyle = getComputedStyle(node);
+          const node = processPanel.querySelector(selector), textStyle = getComputedStyle(node);
           return {selector, text:node.textContent.trim(), contrast:contrast(textStyle.color, background),
             size:parseFloat(textStyle.fontSize)};
         }) : [];
@@ -1659,16 +1624,17 @@ async function checkChapters(page, width) {
     assert(presentation.font.includes('Bodoni Moda'), id + ' chapter typography');
     assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
     if (id === 'process') {
-      const firstStep = await section.locator('.tm-process-frame').first().evaluate(frame => {
+      const selectedStep = await section.getByRole('tabpanel').evaluate(frame => {
         const rect = node => node.getBoundingClientRect().toJSON();
         return {frame:rect(frame), panel:rect(frame.querySelector('.tm-process-picture')),
           caption:rect(frame.querySelector('.tm-process-caption'))};
       });
       const start = await section.boundingBox();
-      assert(Math.abs(firstStep.frame.top-start.y)<2 && [firstStep.panel,firstStep.caption].every(box =>
-        box.width>0 && box.height>0 && box.left>=firstStep.frame.left-1 && box.right<=firstStep.frame.right+1 &&
-        box.top>=firstStep.frame.top-1 && box.bottom<=firstStep.frame.bottom+1),
-        'The reduced-motion Process stack should begin with a complete art-and-explanation spread');
+      assert(selectedStep.frame.top>=start.y-1 && selectedStep.frame.bottom<=start.y+start.height+1 &&
+        [selectedStep.panel,selectedStep.caption].every(box => box.width>0 && box.height>0 &&
+          box.left>=selectedStep.frame.left-1 && box.right<=selectedStep.frame.right+1 &&
+          box.top>=selectedStep.frame.top-1 && box.bottom<=selectedStep.frame.bottom+1),
+        'Reduced motion should keep the selected folder’s complete artwork and explanation inside the section');
       assert(presentation.processCopy.every(copy => copy.text && copy.contrast>=4.5) &&
         presentation.processCopy[0].size>=16 && presentation.processCopy[1].size>=14,
         'Process descriptions, outcomes and labels should stay readable against the paper: '+JSON.stringify(presentation.processCopy));
@@ -1695,14 +1661,18 @@ async function checkChapters(page, width) {
     }
   }, [...orbitSources]);
 
-  const staticSteps = await page.locator('#process .tm-process-frame').evaluateAll(steps => steps.map(step => ({
-    top:step.getBoundingClientRect().top, bottom:step.getBoundingClientRect().bottom,
-    title:step.querySelector('h3')?.textContent, descriptions:step.querySelectorAll('.tm-process-description').length,
-    outcomes:step.querySelectorAll('.tm-process-outcome strong').length,
-  })));
-  assert.deepEqual(staticSteps.map(step => step.title), ['Discovery','Direction','Design','Refine','Launch']);
-  assert(staticSteps.every((step, i) => step.descriptions === 1 && step.outcomes === 1 && step.bottom > step.top &&
-    (i === 0 || step.top >= staticSteps[i-1].bottom-1)), 'Reduced motion should present all five complete steps in reading order');
+  const process = page.locator('#process');
+  assert.equal(await process.getByRole('tab').count(), 5, 'Reduced motion should retain all five stage tabs');
+  await process.getByRole('tab').last().click();
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '5');
+  assert.equal(await process.getByRole('tabpanel').count(), 1);
+  assert.equal(await process.getByRole('tabpanel', {name:'Launch',exact:true}).count(), 1,
+    'Reduced motion should still allow selecting another folder');
+  assert(await process.getByRole('tabpanel').evaluate(panel =>
+    getComputedStyle(panel).transform === 'none' && panel.getAnimations({subtree:true}).every(animation => animation.playState !== 'running')),
+    'Reduced motion should show the chosen panel without an animated transition');
+  await process.getByRole('tab').first().click();
+  await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '1');
   assert.equal(await page.locator('#about p').count(), 1, 'The designer bio should be one paragraph');
   assert.equal(await page.locator('#services, [data-editorial-services], .tm-service-card').count(), 0,
     'Remove the separate Services chapter and its cards');
@@ -2050,11 +2020,11 @@ try {
       assert.equal(await angle(page),offscreen,'Offscreen suspension failed');
       await seekHeroScroll(page, 0);
     }
+    await checkProcessArchive(page, width);
     if (width === 375 || width === 1440) {
       await checkOpeningCamera(page, width);
       await checkProjectGallery(page, width);
       await checkPosterDeck(page, width);
-      await checkProcessSequence(page, width);
       await checkChapters(page, width);
       await checkProjectScrollInput(page, width);
     }
