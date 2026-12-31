@@ -53,13 +53,20 @@
 }
 
 .tm-site .tm-about-name {
-  margin: 0 0 1.25rem;
+  margin: 0 0 .6rem;
   color: var(--tm-burgundy);
   font-family: var(--tm-headline) !important;
   font-size: clamp(2rem, 2.9vw, 2.75rem);
   font-weight: 600 !important;
   line-height: 1.2;
   letter-spacing: -.015em !important;
+  text-wrap: pretty;
+}
+
+.tm-about-role {
+  margin: 0 0 1.25rem;
+  color: var(--tm-burgundy);
+  font: 600 1rem/1.5 'Inter', sans-serif;
   text-wrap: pretty;
 }
 
@@ -153,7 +160,7 @@
   .tm-about-spread { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
   .tm-about-print { width: min(100%, 12rem, 24svh); }
   .tm-about-print figcaption { margin-top: .65rem; font-size: .8125rem; }
-  .tm-site .tm-about-name { font-size: clamp(1.875rem, 6.5vw, 2.125rem); margin-bottom: 1rem; }
+  .tm-site .tm-about-name { font-size: clamp(1.875rem, 6.5vw, 2.125rem); }
   .tm-about-details { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .tm-about-focus ul { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
   .tm-about-focus li + li { margin-top: 0; }
