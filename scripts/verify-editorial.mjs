@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { IMAGE_VARIANTS } from '../src/data/imageVariants.ts';
 
 const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHROMIUM_CHANNEL,
@@ -15,6 +16,115 @@ fs.mkdirSync('editorial-snapshots', { recursive: true });
 const angle = async page => Number(await page.locator('.tm-explorer-moon').getAttribute('data-angle'));
 const wait = (page, ms) => page.waitForTimeout(ms);
 const delta = (a,b) => (b-a+360)%360;
+
+const imagePath = source => decodeURIComponent(new URL(source, base).pathname.slice(1));
+function checkImageCandidate({source, artworkSource}, allowOriginal = false) {
+  const artwork = IMAGE_VARIANTS[artworkSource];
+  assert(artwork, 'Responsive images need a known artwork identity: ' + artworkSource);
+  const candidate = artwork.variants.find(variant => variant.file === imagePath(source));
+  assert(candidate || (allowOriginal && imagePath(source) === artworkSource),
+    'The selected source must belong to its artwork: ' + JSON.stringify({source, artworkSource}));
+  return candidate;
+}
+
+const readArtworkImage = image => image.evaluate(element => ({
+  source:element.currentSrc || element.src, artworkSource:element.dataset.artworkSource,
+}));
+
+// Capture real startup requests in fresh contexts before any scroll or explicit decode.
+// These checks use requested bytes and candidate identities, not timing thresholds.
+async function checkInitialImageLoading() {
+  const reports = [];
+  for (const [width, height, dpr] of [[375,812,2],[1440,900,1]]) {
+    const context = await browser.newContext({viewport:{width,height}, deviceScaleFactor:dpr,
+      hasTouch:width === 375, reducedMotion:'reduce'});
+    const page = await context.newPage();
+    const requests = new Set();
+    const responses = new Map();
+    const failures = new Map();
+    page.on('request', request => {
+      if (request.resourceType() === 'image') requests.add(request.url());
+    });
+    page.on('response', response => {
+      if (response.request().resourceType() === 'image') responses.set(response.url(), response.status());
+    });
+    page.on('requestfailed', request => {
+      if (request.resourceType() === 'image') failures.set(request.url(), request.failure()?.errorText);
+    });
+    try {
+      await page.goto(base, {waitUntil:'networkidle'});
+      await page.locator('#project .tm-box-cover[data-artwork-source]').first().waitFor({state:'attached'});
+      const snapshot = await page.evaluate(() => ({
+        scrollY,
+        images:[...document.querySelectorAll('img[data-artwork-source]')].map(image => ({
+          artworkSource:image.dataset.artworkSource, source:image.currentSrc,
+          srcSet:image.srcset, sizes:image.sizes, complete:image.complete && image.naturalWidth > 0,
+          brandingCover:image.matches('#project [data-gallery-kind="case"] .tm-box-cover'),
+          objectFit:getComputedStyle(image).objectFit,
+          renderedWidth:image.getBoundingClientRect().width,
+          renderedHeight:image.getBoundingClientRect().height,
+        })),
+        posters:[...document.querySelectorAll('#posters .tm-poster-card img')].map(image => image.dataset.artworkSource),
+        resources:performance.getEntriesByType('resource').map(resource => ({
+          name:resource.name, encodedBytes:resource.encodedBodySize, transferBytes:resource.transferSize,
+        })),
+      }));
+      assert.equal(snapshot.scrollY, 0, 'Startup measurements must precede scrolling');
+      assert(snapshot.images.every(image => image.srcSet && image.sizes),
+        'Artwork should declare responsive candidates and its displayed size');
+      const selected = snapshot.images.filter(image => image.source).map(image => {
+        const candidate = checkImageCandidate(image);
+        let coverResolution;
+        if (image.brandingCover) {
+          const original = IMAGE_VARIANTS[image.artworkSource];
+          assert(image.objectFit === 'cover' && image.renderedWidth > 0 && image.renderedHeight > 0,
+            'Branding covers should expose a measurable filled image box');
+          // A tall crop needs enough pixels across the whole source, including the
+          // portion outside the visible box. Manifest widths avoid srcset density correction.
+          const requiredWidth = Math.min(original.width, Math.max(image.renderedWidth,
+            image.renderedHeight * original.width / original.height) * dpr);
+          const minimumCandidate = original.variants.find(variant => variant.width >= requiredWidth * .95);
+          coverResolution = {requiredWidth, minimumCandidateWidth:minimumCandidate?.width};
+          assert(candidate.width >= requiredWidth * .95,
+            'Branding cover resolution should fill its crop at the current DPR: ' + JSON.stringify({
+              artwork:image.artworkSource, renderedWidth:image.renderedWidth, renderedHeight:image.renderedHeight,
+              dpr, candidateWidth:candidate.width, nativeWidth:original.width, ...coverResolution,
+            }));
+        }
+        return {...image, srcSet:undefined, candidateWidth:candidate.width, candidateBytes:candidate.bytes, coverResolution};
+      });
+      const requestedPaths = new Set([...requests].map(imagePath));
+      const originals = [...requestedPaths].filter(file => file.startsWith('behance-') && IMAGE_VARIANTS[file]);
+      assert.deepEqual(originals, [], 'Opening the site should not download the full-size branding JPEGs');
+      assert.equal(snapshot.posters.length, 7, 'The loading check should cover all seven poster identities');
+      const requestedPosters = snapshot.posters.filter(file => {
+        const artwork = IMAGE_VARIANTS[file];
+        assert(artwork, 'Each poster needs a known artwork identity');
+        return requestedPaths.has(file) || artwork.variants.some(variant => requestedPaths.has(variant.file));
+      });
+      assert(requestedPosters.length < snapshot.posters.length,
+        'The initial page should not request all seven offscreen posters: ' + requestedPosters.join(', '));
+      const imageRequests = [...requests].map(url => {
+        const resource = snapshot.resources.find(entry => entry.name === url);
+        const failure = failures.get(url);
+        const superseded = failure === 'net::ERR_ABORTED' &&
+          !snapshot.images.some(image => image.source === url && !image.complete);
+        return {file:imagePath(url), status:responses.get(url), failure, superseded,
+          encodedBytes:resource?.encodedBytes || 0, transferBytes:resource?.transferBytes || 0};
+      });
+      assert(imageRequests.every(request => request.status >= 200 && request.status < 400 || request.superseded),
+        'Initial image requests should succeed; only replaced requests may be cancelled');
+      const report = {width, height, dpr, requestedImageCount:imageRequests.length,
+        encodedImageBytes:imageRequests.reduce((sum, request) => sum + request.encodedBytes, 0),
+        requestedPosterCount:requestedPosters.length, selected, imageRequests};
+      reports.push(report);
+      console.log('IMAGE STARTUP: ' + JSON.stringify(report));
+    } finally {
+      await context.close();
+    }
+  }
+  fs.writeFileSync('editorial-snapshots/image-loading.json', JSON.stringify(reports, null, 2) + '\n');
+}
 
 async function waitForHero(page) {
   await page.locator('[data-coded-hero]').waitFor();
@@ -523,7 +633,8 @@ async function checkProjectShowcase(covers, viewportWidth) {
       detailsVisible:[title,category,description,action].every(visibleInside),
       width:box.width, height:box.height, radius:parseFloat(style.borderTopLeftRadius),
       clipsImage:['hidden','clip'].includes(style.overflowX) && ['hidden','clip'].includes(style.overflowY),
-      source:photograph.src, imageWidth:photograph.naturalWidth, imageHeight:photograph.naturalHeight,
+      source:photograph.src, artworkSource:cover.dataset.artworkSource,
+      imageWidth:photograph.naturalWidth, imageHeight:photograph.naturalHeight,
       visibleImage:photographStyle.display !== 'none' && photographStyle.visibility === 'visible' &&
         parseFloat(photographStyle.opacity) > 0 && photographBox.left <= box.left + 2 && photographBox.top <= box.top + 2 &&
         photographBox.right >= box.right - 2 && photographBox.bottom >= box.bottom - 2,
@@ -531,6 +642,7 @@ async function checkProjectShowcase(covers, viewportWidth) {
       centerY:textGroup.top + textGroup.height/2 - box.top - box.height/2};
   })));
   for (const box of cards) {
+    checkImageCandidate(box);
     assert(box.title && box.title === box.expected && box.category && box.description && box.detailsVisible,
       'Each card should show its project name, category, short description and open arrow: ' + JSON.stringify(box));
     assert(box.imageWidth > 0 && box.imageHeight > 0 && box.visibleImage && box.clipsImage && box.radius > 0,
@@ -706,14 +818,27 @@ async function checkProjectGallery(page, width) {
   const beforeArtwork = await artwork.evaluate(button => ({
     scrollTop:button.closest('.tm-brand-showcase__page').scrollTop,
     source:button.querySelector('img').currentSrc,
+    artworkSource:button.querySelector('img').dataset.artworkSource,
   }));
+  checkImageCandidate(beforeArtwork);
   assert(beforeArtwork.scrollTop > 0, 'The artwork check should exercise a scrolled gallery');
   await page.keyboard.press('Enter');
   const artworkViewer = caseStudy.locator('.tm-brand-artwork-viewer[role="dialog"]');
   await artworkViewer.waitFor({state:'visible'});
   await artworkViewer.locator('img').evaluate(image => image.decode());
-  assert.equal(await artworkViewer.locator('img').evaluate(image => image.currentSrc), beforeArtwork.source,
+  const expandedImage = await readArtworkImage(artworkViewer.locator('img'));
+  checkImageCandidate(expandedImage);
+  assert.equal(expandedImage.artworkSource, beforeArtwork.artworkSource,
     'Expanding a gallery crop should open the complete original artwork');
+  await artworkViewer.getByRole('button', {name:'Zoom in',exact:true}).click();
+  await artworkViewer.locator('img').evaluate(image => image.decode());
+  const zoomedImage = await readArtworkImage(artworkViewer.locator('img'));
+  checkImageCandidate(zoomedImage, true);
+  assert.equal(imagePath(zoomedImage.source), beforeArtwork.artworkSource,
+    'Zooming should retain access to the full-resolution original');
+  await artworkViewer.getByRole('button', {name:'Fit artwork',exact:true}).click();
+  await artworkViewer.locator('img').evaluate(image => image.decode());
+  checkImageCandidate(await readArtworkImage(artworkViewer.locator('img')));
   await page.keyboard.press('Escape');
   await artworkViewer.waitFor({state:'hidden'});
   await page.waitForFunction(label => document.activeElement?.getAttribute('aria-label') === label, artworkLabel);
@@ -917,8 +1042,11 @@ async function checkPosterDeck(page, width) {
   const finalCard = buttons.last();
   await page.keyboard.press('Enter');
   await page.getByRole('dialog').waitFor();
-  assert.equal(await page.locator('.tm-ma-viewer-picture img').getAttribute('src'),
-    await finalCard.locator('img').getAttribute('src'), 'Keyboard should open the last featured print');
+  const finalImage = page.locator('.tm-ma-viewer-picture img');
+  await finalImage.evaluate(image => image.decode());
+  checkImageCandidate(await readArtworkImage(finalImage));
+  assert.equal(await finalImage.getAttribute('data-artwork-source'),
+    await finalCard.locator('img').getAttribute('data-artwork-source'), 'Keyboard should open the last featured print');
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({state:'hidden'});
   assert(await finalCard.evaluate(card => card === document.activeElement), 'Restore focus to the featured print');
@@ -1014,7 +1142,8 @@ async function checkProcessArchive(page, width) {
       const imageStyle = getComputedStyle(image);
       const section = frame.closest('#process');
       const tabs = [...section.querySelectorAll('[role="tab"]')];
-      return {src:image.currentSrc, width:image.naturalWidth, height:image.naturalHeight, alt:image.alt,
+      return {src:image.currentSrc, artworkSource:image.dataset.artworkSource,
+        width:image.naturalWidth, height:image.naturalHeight, alt:image.alt,
         frame:rect(frame), panel:rect(frame.querySelector('.tm-process-picture')), img:rect(image),
         fit:imageStyle.objectFit, transform:imageStyle.transform,
         title:frame.querySelector('h3').textContent.trim(),
@@ -1029,8 +1158,9 @@ async function checkProcessArchive(page, width) {
     });
     assert(info.title && info.description && info.outcome && info.alt,
       'Every stage needs a heading, explanation, outcome and image description');
-    assert.equal(new URL(info.src).pathname.split('/').at(-1), `archive-${names[i].toLowerCase()}.webp`,
+    assert.equal(info.artworkSource, `assets/process/archive-${names[i].toLowerCase()}.webp`,
       'Each selected stage should show its corresponding archive illustration');
+    checkImageCandidate({source:info.src, artworkSource:info.artworkSource});
     assert(info.width > info.height && info.height > 0 && info.fit === 'contain' && info.transform === 'none' &&
       within(info.img, info.panel) && within(info.panel, info.frame) &&
       info.panel.width < info.frame.width-2,
@@ -1698,20 +1828,21 @@ async function checkChapters(page, width) {
     staticLayout.cards.every(card => card.left >= -1 && card.right <= width+1 && card.transform === 'none') &&
     staticLayout.cards.at(-1).top > staticLayout.cards[0].top, 'Reduced motion should show a normal wrapping poster gallery');
   for (const [index, trigger] of (await posterCards.all()).entries()) {
-    const source = await trigger.locator('img').getAttribute('src');
+    const source = await trigger.locator('img').getAttribute('data-artwork-source');
     await trigger.click();
     await viewer.waitFor({state:'visible'});
-    assert.equal(await artwork.getAttribute('src'), source, 'Each poster should open its own original image');
+    assert.equal(await artwork.getAttribute('data-artwork-source'), source, 'Each poster should open its own original image');
     await artwork.evaluate(image => image.decode());
+    checkImageCandidate(await readArtworkImage(artwork));
     if (index === 0) {
       assert.equal(await viewer.evaluate(el => getComputedStyle(el).backgroundColor), paper, 'Poster viewer palette');
       assert(await viewer.evaluate(el => el.contains(document.activeElement)), 'Poster viewer should receive focus');
       assert.equal(await artwork.evaluate(el => getComputedStyle(el).filter), 'none', 'Keep the original artwork colors');
       await page.screenshot({path:`editorial-snapshots/poster-viewer-${width}.png`, animations:'disabled'});
       await page.keyboard.press('ArrowRight');
-      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').getAttribute('src') !== previous, source);
+      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').dataset.artworkSource !== previous, source);
       await page.keyboard.press('ArrowLeft');
-      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').getAttribute('src') === previous, source);
+      await page.waitForFunction(previous => document.querySelector('.tm-ma-viewer-picture img').dataset.artworkSource === previous, source);
     }
     await page.keyboard.press('Escape');
     await viewer.waitFor({state:'hidden'});
@@ -1725,6 +1856,7 @@ async function checkChapters(page, width) {
 }
 
 try {
+  await checkInitialImageLoading();
   await checkMobileInquiry();
   await checkInquiryTimeout();
   let brushAtlasUrl;

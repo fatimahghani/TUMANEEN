@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, ArrowUpRight, X } from 'lucide-react';
 import { PORTFOLIO_PROJECTS, type PortfolioProject } from '../data/portfolioData';
 import { LENS_BLOOM_POSTERS, type LensBloomPosterCard } from './PosterSection';
+import { responsiveImageProps } from '../utils/responsiveImage';
 import './ProjectsSection.css';
 
 interface ProjectsSectionProps {
@@ -38,6 +39,33 @@ const galleryEntries: GalleryEntry[] = [
 const entryTitle = (entry: GalleryEntry): string =>
   entry.kind === 'case' ? entry.project.title : 'Poster Typography';
 
+// Match PortfolioTheme's gutter/heading and ProjectsSection's frame heights.
+// A cover image needs the full source width behind its crop, not just the box width.
+const COVER_FRAME_WIDTH = 'min(1100px, calc(100vw - clamp(40px, 8.2vw, 160px)))';
+const GALLERY_INSET = 'clamp(24px, 4vw, 56px)';
+const GALLERY_HEADING_SIZE = 'clamp(1.5rem, calc(1.3rem + .8vw), 2rem)';
+
+function galleryCoverProps(source: string, index: number) {
+  const image = responsiveImageProps(source, COVER_FRAME_WIDTH);
+  const aspect = image.width && image.height ? image.width / image.height : 16 / 9;
+  const sourceWidth = (height: string) => `max(${COVER_FRAME_WIDTH}, calc(${height} * ${aspect}))`;
+  // The navigation button is 44px high; the first and last frames fill the screen.
+  const screenHeight = index === 0
+    ? `max(320px, calc(100svh - 84px - ${GALLERY_HEADING_SIZE} * 1.15 - ${GALLERY_INSET}))`
+    : index === galleryEntries.length - 1
+      ? `max(320px, calc(100svh - 104px - ${GALLERY_INSET} * 2))`
+      : undefined;
+  const sizes = (screenHeight ? `(min-height: 600px) ${sourceWidth(screenHeight)}, ` : '') +
+    `(max-width: 600px) ${sourceWidth(`calc(${COVER_FRAME_WIDTH} * 5 / 4)`)}, ` +
+    sourceWidth(`calc(${COVER_FRAME_WIDTH} * 2 / 3)`);
+  return { ...image, sizes };
+}
+
+const posterStudySizes = (aspect: number) =>
+  `(max-width: 580px) min(calc(100vw - 32px - clamp(40px, 7.2vw, 100px)), ${45 * aspect}svh), ` +
+  `(max-width: 950px) min(calc(100vw - 272px - clamp(40px, 7.2vw, 100px)), ${52 * aspect}svh, ${570 * aspect}px), ` +
+  `min(${52 * aspect}svh, ${570 * aspect}px)`;
+
 export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   onSelectProject,
   isAllProjectsOpen,
@@ -51,6 +79,7 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const [localIndexOpen, setLocalIndexOpen] = useState(false);
   const [posterStudyOpen, setPosterStudyOpen] = useState(false);
   const [posterSlide, setPosterSlide] = useState(0);
+  const [loadCovers, setLoadCovers] = useState(false);
 
   const isIndexOpen = isAllProjectsOpen ?? localIndexOpen;
   const isAnyDialogOpen = isIndexOpen || posterStudyOpen;
@@ -59,6 +88,23 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
   const lastTrigger = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onCloseAllProjects);
   onCloseRef.current = onCloseAllProjects;
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+    if (!('IntersectionObserver' in window)) {
+      setLoadCovers(true);
+      return;
+    }
+    // Prepare the compact covers before the opening camera reaches the gallery.
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setLoadCovers(true);
+      observer.disconnect();
+    }, { rootMargin: '1000px' });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     const section = sectionRef.current;
@@ -252,7 +298,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                     onClick={(event) => openEntry(entry, event.currentTarget)}
                     aria-label={'Open ' + title + ' case study'}
                   >
-                    <img className="tm-box-cover" src={cover} alt="" loading="lazy" decoding="async" draggable={false} />
+                    {cover && <img {...galleryCoverProps(cover, index)} className="tm-box-cover" alt=""
+                      loading={index === 0 || loadCovers ? 'eager' : 'lazy'} decoding="async" fetchPriority="low" draggable={false} />}
                     <span className="tm-box-number" aria-hidden="true">
                       {String(index + 1).padStart(2, '0')} / {String(galleryEntries.length).padStart(2, '0')}
                     </span>
@@ -327,7 +374,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
             </div>
             <div className="tm-epok-study-layout">
               <div className="tm-epok-study-art">
-                <img src={activePoster.src} alt={activePoster.name + ' original poster artwork'} />
+                <img {...responsiveImageProps(activePoster.src, posterStudySizes(activePoster.aspect))}
+                  alt={activePoster.name + ' original poster artwork'} decoding="async" fetchPriority="high" />
               </div>
               <div className="tm-epok-study-meta">
                 <span className="tm-epok-study-counter">PLATE {String(posterSlide + 1).padStart(2, '0')} / 03</span>
@@ -358,7 +406,8 @@ export const ProjectsSection: React.FC<ProjectsSectionProps> = ({
                       aria-label={'View ' + poster.name + ' plate'}
                       aria-pressed={index === posterSlide}
                     >
-                      <img src={poster.src} alt="" loading="lazy" />
+                      <img {...responsiveImageProps(poster.src, '(max-width: 580px) 57px, 82px')}
+                        alt="" loading="lazy" decoding="async" />
                       <span>{String(index + 1).padStart(2, '0')}</span>
                     </button>
                   ))}

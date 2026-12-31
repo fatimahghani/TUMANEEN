@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowDownRight, Check, Copy } from 'lucide-react';
 import { studioEmail } from '../data/contact';
+import { responsiveImageProps } from '../utils/responsiveImage';
 import './AboutSection.css';
 
 interface AboutSectionProps {
@@ -29,10 +30,9 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
       <div className="tm-about-spread">
         <figure className="tm-about-print">
           <img
-            src={`${import.meta.env.BASE_URL}assets/aistudio/wajood_ac0f25c9.jpg`}
+            {...responsiveImageProps(`${import.meta.env.BASE_URL}assets/aistudio/wajood_ac0f25c9.jpg`,
+              '(max-width: 700px) min(304px, 30svh, calc(100vw - 40px)), min(496px, 47svh, 45vw)')}
             alt="Wajood, Fatimah Ghani's original Urdu poetic editorial poster"
-            width={706}
-            height={1000}
             loading="lazy"
             decoding="async"
           />

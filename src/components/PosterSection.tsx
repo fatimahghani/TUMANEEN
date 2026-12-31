@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { usePosterTrack } from './usePosterTrack';
+import { responsiveImageProps } from '../utils/responsiveImage';
 import './PosterSection.css';
 
 export interface LensBloomPosterCard {
@@ -14,6 +15,13 @@ export interface LensBloomPosterCard {
 }
 
 const BASE_URL = import.meta.env.BASE_URL;
+
+const POSTER_CARD_SIZES = '(max-width: 700px) and (min-height: 480px) and (prefers-reduced-motion: no-preference) min(72vw, 46svh), ' +
+  '(min-height: 480px) and (prefers-reduced-motion: no-preference) min(34vw, 45svh, 512px), ' +
+  '(max-width: 700px) 90vw, (max-width: 1000px) 45vw, 30vw';
+const posterViewerSizes = (aspect: number) =>
+  `(max-width: 690px) min(calc(100vw - clamp(20px, 5.6vw, 76px) - clamp(28px, 5.6vw, 70px)), ${53 * aspect}svh), ` +
+  `min(640px, ${67 * aspect}svh, ${720 * aspect}px)`;
 
 export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
   {
@@ -83,11 +91,29 @@ export const LENS_BLOOM_POSTERS: LensBloomPosterCard[] = [
 
 export const PosterSection: React.FC = () => {
   const [activePoster, setActivePoster] = useState<LensBloomPosterCard | null>(null);
+  const [loadPosters, setLoadPosters] = useState(false);
   const { archiveRef, stageRef, trackRef, currentIndex } = usePosterTrack();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const modalOpen = activePoster !== null;
+
+  useEffect(() => {
+    const archive = archiveRef.current;
+    if (!archive) return;
+    if (!('IntersectionObserver' in window)) {
+      setLoadPosters(true);
+      return;
+    }
+    // Warm the nearby deck without competing with the opening hero images.
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setLoadPosters(true);
+      observer.disconnect();
+    }, { rootMargin: '800px' });
+    observer.observe(archive);
+    return () => observer.disconnect();
+  }, [archiveRef]);
 
   const openPoster = (poster: LensBloomPosterCard, button: HTMLButtonElement) => {
     triggerRef.current = button;
@@ -163,7 +189,8 @@ export const PosterSection: React.FC = () => {
               aria-haspopup="dialog"
               onClick={(event) => openPoster(poster, event.currentTarget)}
             >
-              <img src={poster.src} alt="" width={Math.round(1000 * poster.aspect)} height={1000} />
+              <img {...responsiveImageProps(poster.src, POSTER_CARD_SIZES)} alt=""
+                loading={loadPosters ? 'eager' : 'lazy'} decoding="async" />
               <span className="tm-poster-title">{poster.name}</span>
             </button>
           ))}
@@ -188,7 +215,8 @@ export const PosterSection: React.FC = () => {
             </div>
             <div className="tm-ma-viewer-body">
               <div className="tm-ma-viewer-picture">
-                <img src={activePoster.src} alt={activePoster.name + ' original full-size poster'} />
+                <img {...responsiveImageProps(activePoster.src, posterViewerSizes(activePoster.aspect))}
+                  alt={activePoster.name + ' original full-size poster'} decoding="async" fetchPriority="high" />
               </div>
               <div className="tm-ma-viewer-notes">
                 <h3 id="tm-ma-viewer-title">{activePoster.name}</h3>
