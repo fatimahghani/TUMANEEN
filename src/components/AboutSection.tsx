@@ -35,7 +35,7 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
           <figure className="tm-about-print">
             <img
               {...responsiveImageProps(`${import.meta.env.BASE_URL}assets/aistudio/wajood_ac0f25c9.jpg`,
-                '(max-width: 700px) min(192px, 24svh, calc(100vw - 40px)), min(448px, 47svh, 38vw)')}
+                '(max-width: 700px) min(192px, 24svh, calc(100vw - 40px)), min(416px, 47svh, 38vw)')}
               alt="Wajood, Fatimah Ghani's original Urdu poetic editorial poster"
               loading="lazy"
               decoding="async"
@@ -47,7 +47,8 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
             <p className="tm-about-role">Creative designer · Web, brand &amp; visual design</p>
             <div className="tm-about-introduction">
               <p>I’m a creative designer and the person behind TUMANEEN. I work across web design, branding, posters and visual communication, turning ideas into designs that feel expressive, purposeful and clear. My work moves between digital and print, from a website’s visual style to a complete brand identity.</p>
-              <p>I design website layouts, logos, colour palettes, typography, posters, packaging and other visual content. I look at how these elements work together to tell a story and create a consistent experience. Expressive type, imagery, colour and cultural references give each project its own character. Whether it’s a single poster or a wider visual identity, I aim to make the design engaging, easy to understand and true to the idea behind it.</p>
+              <p>I design website layouts, logos, colour palettes, typography, posters, packaging and other visual content. I look at how these elements work together to tell a story and create a consistent experience.</p>
+              <p>Expressive type, imagery, colour and cultural references give each project its own character. Whether it’s a single poster or a wider visual identity, I aim to make the design engaging, easy to understand and true to the idea behind it.</p>
             </div>
             <div className="tm-about-details">
               <div className="tm-about-focus">

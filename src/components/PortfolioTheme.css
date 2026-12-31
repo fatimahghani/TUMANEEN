@@ -47,7 +47,8 @@ body { background-color: var(--tm-ivory); }
 .tm-site :is(#posters, .tm-about) {
   isolation: isolate;
 }
-.tm-site :is(#posters, .tm-about)::before {
+/* Keep the lunar illustration in About; Posters uses the paper grain alone. */
+.tm-site .tm-about::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -56,9 +57,8 @@ body { background-color: var(--tm-ivory); }
   pointer-events: none;
   background: var(--tm-paper-orbit) center / 100% auto no-repeat;
 }
-.tm-site #posters::before { background-position: center 1.5rem; }
 @media (forced-colors: active) {
-  .tm-site :is(#posters, .tm-about)::before {
+  .tm-site .tm-about::before {
     display: none;
   }
 }

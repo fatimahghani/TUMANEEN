@@ -1754,10 +1754,10 @@ async function checkChapters(page, width) {
         presentation.processCopy[0].size>=16 && presentation.processCopy[1].size>=14,
         'Process descriptions, outcomes and labels should stay readable against the paper: '+JSON.stringify(presentation.processCopy));
     }
-    if (id === 'project') {
+    if (id === 'project' || id === 'posters') {
       assert(!presentation.orbitVisible && presentation.orbitImage === 'none',
-        'Projects should use plain paper without the circular galaxy image');
-    } else if (id !== 'process') {
+        id + ' should use paper grain without the circular galaxy image');
+    } else if (id === 'about') {
       const orbit = presentation.orbitImage.match(/url\("([^"]*lunar-paper-[^"]+)"\)/);
       assert(orbit && presentation.orbitVisible && presentation.orbitEvents === 'none',
         id + ' should have a visible, passive lunar backdrop');
