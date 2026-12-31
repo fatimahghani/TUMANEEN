@@ -98,6 +98,9 @@ export function ProcessSection() {
               className="tm-process-tab" id={`tm-process-tab-${step.key}`} type="button"
               role="tab" aria-selected={activeStep === index}
               aria-controls={`tm-process-panel-${step.key}`} tabIndex={activeStep === index ? 0 : -1}
+              onPointerEnter={event => {
+                if (event.pointerType === 'mouse') setActiveStep(index);
+              }}
               onClick={() => setActiveStep(index)} onKeyDown={event => handleTabKeyDown(event, index)}>
               <span className="tm-process-tab-number" aria-hidden="true">{stepNumber(index)}</span>
               <span>{step.title}</span>
