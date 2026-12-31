@@ -41,7 +41,7 @@
   overflow: clip;
   pointer-events: none;
   background: var(--tm-ivory) var(--tm-grain) repeat;
-  background-size: 160px 160px;
+  background-size: var(--tm-grain-size);
 }
 .tm-camera-space .tm-explorer-sky {
   bottom: auto;

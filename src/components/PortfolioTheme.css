@@ -16,7 +16,8 @@
   --tm-caption: 'Fraunces', Georgia, serif;
   --tm-heading-size: clamp(1.5rem, 1.3rem + .8vw, 2rem);
   --tm-gutter: clamp(20px, 4.1vw, 80px);
-  --tm-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.52' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.045' filter='url(%23g)'/%3E%3C/svg%3E");
+  --tm-grain: url('../assets/paper/soft-paper-grain.webp');
+  --tm-grain-size: 512px 512px;
 }
 
 .tm-site { --tm-paper-light: var(--tm-blush); }
@@ -27,7 +28,7 @@ body { background-color: var(--tm-ivory); }
 .tm-site :is(.tm-explorer-hero, #project.tm-hanging-gallery, #posters.tm-poster-archive,
              .tm-process, .tm-about) {
   background: var(--tm-ivory) var(--tm-grain) repeat;
-  background-size: 160px 160px;
+  background-size: var(--tm-grain-size);
 }
 .tm-site {
   --tm-paper-orbit: url('/assets/retro/lunar-paper-wide.webp');
@@ -79,6 +80,7 @@ body { background-color: var(--tm-ivory); }
 .tm-ma-viewer-scrim, .tm-epok-overlay-scrim { background: #171514db; }
 .tm-ma-viewer-panel, .tm-epok-study-panel, .tm-epok-overlay-panel {
   background: var(--tm-ivory) var(--tm-grain) repeat;
+  background-size: var(--tm-grain-size);
   color: var(--tm-ink);
   border: 1px solid var(--tm-rule-dark);
 }
@@ -123,53 +125,7 @@ body { background-color: var(--tm-ivory); }
 .tm-case-modal > header > :is(button, a):focus-visible { outline-color: var(--tm-blush); }
 .tm-ma-viewer button:focus-visible, .tm-epok-overlay button:focus-visible { outline: 2px solid var(--tm-burgundy); outline-offset: 3px; }
 
-/* The paper fibres stay still while two fields of fine specks drift independently. */
-.tm-paper-grain {
-  --tm-specks: url('../assets/paper/paper-specks.png');
-  position: fixed;
-  z-index: 1300;
-  inset: 0;
-  overflow: hidden;
-  opacity: .78;
-  pointer-events: none;
-  user-select: none;
-  background: url('../assets/paper/paper-fibres.png') repeat 0 0 / 256px 256px;
-}
-.tm-paper-grain::before,
-.tm-paper-grain::after {
-  content: '';
-  position: absolute;
-  inset: -16px;
-  background: var(--tm-specks) repeat 0 0 / 256px 256px;
-}
-.tm-paper-grain::after {
-  background-size: 291px 291px;
-  background-position: 103px 171px;
-  opacity: .45;
-}
-
-/* The browser paints a modal dialog above the document. Give its sheet the same stock. */
-.tm-inquiry-sheet {
-  position: relative;
-  isolation: isolate;
-}
-.tm-inquiry-sheet > .tm-paper-grain {
-  position: absolute;
-  z-index: -1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .tm-paper-grain::before { animation: tm-paper-drift 7s ease-in-out infinite alternate; }
-  .tm-paper-grain::after { animation: tm-paper-crosswind 9s ease-in-out infinite alternate; }
-}
-@keyframes tm-paper-drift {
-  from { transform: translate3d(-12px, 8px, 0); }
-  to { transform: translate3d(11px, -7px, 0); }
-}
-@keyframes tm-paper-crosswind {
-  from { transform: translate3d(8px, 11px, 0); }
-  to { transform: translate3d(-7px, -10px, 0); }
-}
+/* Paper is a surface background, so its fibres never cover type or artwork. */
 @media print, (forced-colors: active) {
-  .tm-paper-grain { display: none; }
+  :root { --tm-grain: none; }
 }

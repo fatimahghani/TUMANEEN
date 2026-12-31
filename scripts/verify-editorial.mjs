@@ -171,7 +171,7 @@ async function sampleSurface(page, box) {
     clip: { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.floor(box.width), height: Math.floor(box.height) },
     style: `
       .tm-explorer-moon { background: #ff00ff !important; }
-      .tm-lunar-dust, .tm-explorer-foreground, .tm-explorer-tagline, .tm-comet-cursor, .tm-paper-grain { visibility: hidden !important; }
+      .tm-lunar-dust, .tm-explorer-foreground, .tm-explorer-tagline, .tm-comet-cursor { visibility: hidden !important; }
     `,
   });
   return page.evaluate(async encoded => {
@@ -443,7 +443,7 @@ async function checkOpeningCamera(page, width) {
       'The moon must stay in its original position within the main page');
     assert.deepEqual(actual.surfaces[1], actual.surfaces[0], 'Both panels should share the same paper surface');
     assert(actual.space.display !== 'none' && actual.backdrop.color === 'rgb(241, 226, 206)' &&
-      actual.backdrop.image.includes('data:image/svg+xml') && Math.abs(actual.space.left) < 2 &&
+      actual.backdrop.image.includes('soft-paper-grain') && Math.abs(actual.space.left) < 2 &&
       Math.abs(actual.space.width-width) < 2 && actual.space.top <= 1 && actual.space.bottom >= page.viewportSize().height-1,
       'One continuous paper backdrop should fill the view through the pan and release');
     assert(actual.overflow <= 2, 'The camera must not create a horizontal document scrollbar');
@@ -1238,12 +1238,13 @@ async function checkInquiry(page, width) {
     'Opening the inquiry should move focus inside a modal dialog');
   const sheet = dialog.locator('.tm-inquiry-sheet');
   assert(await sheet.evaluate(el => {
-    const paper = el.querySelector('.tm-paper-grain');
-    if (!paper || getComputedStyle(paper).pointerEvents !== 'none') return false;
-    const area = el.getBoundingClientRect(), layer = paper.getBoundingClientRect();
-    return layer.top <= area.top+1 && layer.bottom >= area.bottom-1 &&
-      layer.left <= area.left+1 && layer.right >= area.right-1;
-  }), 'The native dialog should have paper across its complete sheet');
+    const paper = el.closest('.tm-inquiry-dialog');
+    if (!paper) return false;
+    const style = getComputedStyle(paper);
+    return style.backgroundImage.includes('soft-paper-grain') &&
+      style.backgroundSize === '512px 512px' && style.backgroundRepeat === 'repeat' &&
+      !paper.querySelector('.tm-paper-grain');
+  }), 'The native dialog should use the shared paper background behind its content');
   await page.screenshot({path:`editorial-snapshots/inquiry-${width}-open.png`});
 
   const form = dialog.locator('form');
@@ -1611,68 +1612,40 @@ async function checkEnding(page, width) {
 }
 
 async function checkPaperGrain(page, width) {
-  const grain = page.locator('body > .tm-paper-grain');
   const about = page.locator('#about');
   const showAbout = () => about.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
-  const {height} = page.viewportSize();
-  const patch = {x:5, y:Math.floor(height*.4), width:52, height:52};
-  const sample = async () => {
-    const shot = await page.screenshot({clip:patch});
-    return page.evaluate(async png => {
-      const image = new Image();
-      image.src = 'data:image/png;base64,' + png;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(image, 0, 0);
-      return ctx.getImageData(0, 0, image.width, image.height).data
-        .reduce((hash, value) => Math.imul(hash ^ value, 16777619), 2166136261);
-    }, shot.toString('base64'));
-  };
-
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="pan"]').waitFor();
-  await showAbout();
-  assert(await grain.evaluate(el => {
-    const r = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    return style.position === 'fixed' && style.pointerEvents === 'none' &&
-      r.left <= 1 && r.top <= 1 && r.right >= innerWidth-1 && r.bottom >= innerHeight-1 &&
-      el.getAnimations({subtree:true}).some(a => a.playState === 'running');
-  }), 'The animated paper should cover the viewport and let clicks through');
-  const seek = ms => grain.evaluate((el, time) => {
-    for (const animation of el.getAnimations({subtree:true})) {
-      animation.pause();
-      animation.currentTime = time;
-    }
-    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  }, ms);
-  await seek(0);
-  const first = await sample();
-  await seek(1200);
-  assert.notEqual(await sample(), first, 'The rendered paper grain should move between animation phases');
+  assert.equal(await page.locator('.tm-paper-grain').count(), 0,
+    'Paper texture should stay in the background without a grain overlay above content');
+  const surfaces = [];
+  for (const preference of ['no-preference', 'reduce']) {
+    await page.emulateMedia({reducedMotion:preference});
+    await page.locator(`.tm-camera-sequence[data-camera-mode="${preference === 'reduce' ? 'native' : 'pan'}"]`).waitFor();
+    await showAbout();
+    const surface = await about.evaluate(el => {
+      const style = getComputedStyle(el);
+      return {image:style.backgroundImage, size:style.backgroundSize, repeat:style.backgroundRepeat,
+        position:style.backgroundPosition, animation:style.animationName};
+    });
+    assert(surface.image.includes('soft-paper-grain') && surface.size === '512px 512px' &&
+      surface.repeat === 'repeat' && surface.animation === 'none',
+      'Fine paper should repeat at a consistent scale and remain static: ' + JSON.stringify(surface));
+    surfaces.push(surface);
+  }
+  assert.deepEqual(surfaces[1], surfaces[0], 'The same paper should remain visible with reduced motion');
+  const source = surfaces[0].image.match(/url\("([^"]*soft-paper-grain[^"]*)"\)/)?.[1];
+  assert(source, 'The shared paper texture should resolve to an image asset');
+  await page.evaluate(async url => {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('Empty paper texture: ' + url);
+  }, source);
 
   if (width === 1440) {
     const bio = await about.locator('.tm-about-bio').boundingBox();
     const clip = {x:Math.max(0,Math.floor(bio.x)-35), y:Math.max(0,Math.floor(bio.y)-54), width:460, height:245};
-    for (let i=0; i<12; i++) {
-      await seek(i*120);
-      await page.screenshot({clip, path:`editorial-snapshots/paper-motion-${String(i).padStart(2,'0')}.png`});
-    }
+    await page.screenshot({clip, path:'editorial-snapshots/paper-soft-detail.png'});
   }
-
-  await grain.evaluate(el => el.getAnimations({subtree:true}).forEach(animation => animation.play()));
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await page.locator('.tm-camera-sequence[data-camera-mode="native"]').waitFor();
-  await showAbout();
-  assert(await grain.evaluate(el => getComputedStyle(el).display !== 'none' &&
-    el.getAnimations({subtree:true}).every(a => a.playState !== 'running')),
-    'Reduced motion should keep the paper still and visible');
-  const still = await sample();
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.equal(await sample(), still, 'A stationary patch should have identical pixels with reduced motion');
 }
 
 async function checkChapters(page, width) {
@@ -1690,7 +1663,8 @@ async function checkChapters(page, width) {
     return {color:style.backgroundColor, grain:style.backgroundImage, size:style.backgroundSize, repeat:style.backgroundRepeat};
   });
   assert.equal(surface.color, paper, 'The cover should establish the warm paper color at '+width+'px: '+JSON.stringify(surface));
-  assert(surface.grain.includes('data:image/svg+xml'), 'The paper should have a fine printed grain');
+  assert(surface.grain.includes('soft-paper-grain') && surface.size === '512px 512px' && surface.repeat === 'repeat',
+    'The cover should use the shared fine paper texture at its consistent repeat size');
   const chapters = ['project', 'posters', 'process', 'about'];
   const orbitSources = new Set();
   const menu = page.getByRole('button', {name:'Open navigation', exact:true});

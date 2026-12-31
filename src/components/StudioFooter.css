@@ -9,6 +9,8 @@
   min-height: 100svh;
   padding: clamp(3.9rem, 8svh, 7rem) var(--tm-gutter) max(1.15rem, env(safe-area-inset-bottom));
   background: #211f1d var(--tm-grain) repeat;
+  background-size: var(--tm-grain-size);
+  background-blend-mode: multiply;
   color: var(--footer-paper);
 }
 

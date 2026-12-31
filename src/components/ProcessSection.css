@@ -28,7 +28,7 @@
   border: 1.5px solid var(--process-border);
   border-radius: 1.25rem;
   background: var(--process-paper) var(--tm-grain) repeat;
-  background-size: 160px 160px;
+  background-size: var(--tm-grain-size);
 }
 .tm-process-sheet::before {
   content: '';
@@ -42,7 +42,7 @@
   border-bottom: 0;
   border-radius: 1rem 1rem 0 0;
   background: var(--process-paper) var(--tm-grain) repeat;
-  background-size: 160px 160px;
+  background-size: var(--tm-grain-size);
 }
 .tm-process-frame {
   position: relative;
@@ -166,7 +166,7 @@
   border-radius: 0 1.2rem 1.2rem 0;
   color: var(--tm-burgundy);
   background: var(--process-paper) var(--tm-grain) repeat;
-  background-size: 160px 160px;
+  background-size: var(--tm-grain-size);
   font-family: var(--tm-headline);
   font-size: clamp(1.2rem, 1.65vw, 1.5rem);
   font-weight: 500;
@@ -185,6 +185,7 @@
 .tm-site .tm-process-tab[aria-selected='true'] {
   color: var(--tm-blush);
   background-color: var(--tm-burgundy);
+  background-blend-mode: multiply;
 }
 .tm-site .tm-process-tab:focus-visible {
   z-index: 3;
