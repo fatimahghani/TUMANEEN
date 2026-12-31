@@ -1729,7 +1729,7 @@ async function checkChapters(page, width) {
     assert.equal(presentation.h2Count, id === 'process' ? 0 : 1, id + ' visible chapter headings');
     assert(presentation.titleSize >= (id === 'process' ? 32 : 24) && presentation.largestHeading <= (id === 'process' ? 64.1 : 32.1),
       id + ' heading sizes should be readable and restrained: ' + JSON.stringify(presentation));
-    assert(presentation.font.includes('Bodoni Moda'), id + ' chapter typography');
+    assert(presentation.font.includes('Lora'), id + ' chapter typography');
     assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
     if (id === 'process') {
       const selectedStep = await section.getByRole('tabpanel').evaluate(frame => {

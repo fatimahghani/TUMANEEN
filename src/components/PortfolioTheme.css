@@ -1,3 +1,11 @@
+@font-face {
+  font-family: 'Lora';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../assets/fonts/Lora-latin.woff2') format('woff2');
+}
+
 /* Shared inks and stock for the portfolio and its portaled artwork viewers. */
 :root {
   --tm-burgundy: #641613;
@@ -12,7 +20,7 @@
   --tm-olive: var(--tm-muted);
   --tm-gold: #845644;
   --tm-rose: #d7bda1;
-  --tm-headline: 'Bodoni Moda', 'Bodoni MT', Didot, Georgia, serif;
+  --tm-headline: 'Lora', Georgia, 'Times New Roman', serif;
   --tm-caption: 'Fraunces', Georgia, serif;
   --tm-heading-size: clamp(1.5rem, 1.3rem + .8vw, 2rem);
   --tm-gutter: clamp(20px, 4.1vw, 80px);
@@ -65,7 +73,13 @@ body { background-color: var(--tm-ivory); }
   font-weight: 600 !important;
   font-optical-sizing: auto;
   line-height: 1.15;
-  letter-spacing: -.035em !important;
+  letter-spacing: -.015em !important;
+}
+.tm-site .tm-footer-intro h2,
+.tm-site .tm-inquiry-dialog :is(h2, h3) {
+  font-family: var(--tm-headline) !important;
+  font-weight: 600 !important;
+  letter-spacing: -.015em !important;
 }
 .tm-site .tm-hung-shell {
   width: min(calc(100% - var(--tm-gutter) * 2), 1480px);
