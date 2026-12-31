@@ -101,20 +101,26 @@ export default function App() {
   };
 
   const scrollToSection = useCallback(
-    (sectionId: ChapterId) => {
+    (sectionId: ChapterId, { updateHistory = true, animate = true } = {}) => {
       setActiveNav(sectionId);
+      const hash = '#' + sectionId;
+      if (updateHistory && window.location.hash !== hash) {
+        window.history.pushState(window.history.state, '', hash);
+      }
 
       clearTransitionTimers();
-      if (sectionId === 'home' || sectionId === 'project' || sectionId === 'posters') {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const landOnSection = (behavior: ScrollBehavior) => {
+        const target = document.getElementById(sectionId);
+        if (!target) return;
+        window.scrollTo({ top: documentTop(target), behavior });
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
+      };
+      if (!animate || reducedMotion || sectionId === 'home' || sectionId === 'project' || sectionId === 'posters') {
         setActiveTransitionKey(null);
         setRevealedSection(null);
-        const target = document.getElementById(sectionId);
-        if (target) {
-          window.scrollTo({
-            top: documentTop(target),
-            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-          });
-        }
+        landOnSection(animate && !reducedMotion ? 'smooth' : 'instant');
         return;
       }
       const transitionKey = Date.now();
@@ -122,11 +128,7 @@ export default function App() {
 
       // Snap to target section immediately as the center-outward reveal begins
       const scrollTimer = window.setTimeout(() => {
-        const el = document.getElementById(sectionId);
-        if (el) {
-          const top = documentTop(el);
-          window.scrollTo({ top, behavior: 'auto' });
-        }
+        landOnSection('instant');
         setRevealedSection({ id: sectionId, key: transitionKey });
       }, 16);
 
@@ -143,6 +145,55 @@ export default function App() {
     },
     [clearTransitionTimers]
   );
+
+  // Keep shared chapter links useful on reload and when using browser history.
+  useEffect(() => {
+    let frame = 0;
+    let canAlignInitialLink = true;
+    const initialHash = window.location.hash;
+    const readChapter = () => chapters.find(({ id }) => '#' + id === window.location.hash)?.id;
+    const alignChapter = (chapter: ChapterId) => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => scrollToSection(chapter, { updateHistory: false, animate: false }));
+    };
+    const followHash = () => {
+      canAlignInitialLink = false;
+      cancelAnimationFrame(frame);
+      const chapter = readChapter();
+      if (chapter) alignChapter(chapter);
+      // A history entry without a chapter keeps the browser's saved scroll position.
+    };
+    const alignInitialLink = () => {
+      if (!canAlignInitialLink || window.location.hash !== initialHash) return;
+      const chapter = readChapter();
+      if (chapter) alignChapter(chapter);
+    };
+    const stopInitialAlignment = () => {
+      canAlignInitialLink = false;
+      cancelAnimationFrame(frame);
+    };
+
+    alignInitialLink();
+    // Font wrapping can change the length of the chapters above About. Correct
+    // the first landing after layout settles, without interrupting a visitor.
+    void document.fonts.ready.then(alignInitialLink);
+    window.addEventListener('load', alignInitialLink);
+    window.addEventListener('hashchange', followHash);
+    window.addEventListener('wheel', stopInitialAlignment, { passive: true });
+    window.addEventListener('touchstart', stopInitialAlignment, { passive: true });
+    window.addEventListener('pointerdown', stopInitialAlignment, { passive: true });
+    window.addEventListener('keydown', stopInitialAlignment);
+    return () => {
+      canAlignInitialLink = false;
+      cancelAnimationFrame(frame);
+      window.removeEventListener('load', alignInitialLink);
+      window.removeEventListener('hashchange', followHash);
+      window.removeEventListener('wheel', stopInitialAlignment);
+      window.removeEventListener('touchstart', stopInitialAlignment);
+      window.removeEventListener('pointerdown', stopInitialAlignment);
+      window.removeEventListener('keydown', stopInitialAlignment);
+    };
+  }, [scrollToSection]);
 
   const openInquiry = useCallback((trigger: HTMLElement | null) => {
     inquiryTrigger.current = trigger;

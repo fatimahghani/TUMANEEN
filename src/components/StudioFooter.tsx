@@ -86,11 +86,6 @@ export function StudioFooter({ onNavigate, inert }: StudioFooterProps) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     onNavigate(chapter);
-    const target = document.getElementById(chapter);
-    if (target) {
-      target.tabIndex = -1;
-      target.focus({ preventScroll: true });
-    }
   };
 
   return (
