@@ -44,22 +44,25 @@ export function AboutSection({ onStartProject }: AboutSectionProps) {
           </figure>
           <div className="tm-about-bio">
             <h3 className="tm-about-name">I’m Fatimah Ghani.</h3>
+            <p className="tm-about-role">Creative designer · Web, brand &amp; visual design</p>
             <div className="tm-about-introduction">
-              <p>I’m the graphic designer behind TUMANEEN. I create brand identities, packaging and posters shaped by typography, colour and culture.</p>
-              <p>Urdu letterforms, expressive imagery and thoughtful print details bring character to my work. Each project is a chance to turn a story into a clear visual identity.</p>
+              <p>I’m a creative designer and the person behind TUMANEEN. I work across web design, branding, posters and visual communication, turning ideas into designs that feel expressive, purposeful and clear. My work moves between digital and print, from a website’s visual style to a complete brand identity.</p>
+              <p>I design website layouts, logos, colour palettes, typography, posters, packaging and other visual content. I look at how these elements work together to tell a story and create a consistent experience. Expressive type, imagery, colour and cultural references give each project its own character. Whether it’s a single poster or a wider visual identity, I aim to make the design engaging, easy to understand and true to the idea behind it.</p>
             </div>
             <div className="tm-about-details">
               <div className="tm-about-focus">
                 <h4>What I design</h4>
                 <ul>
-                  <li>Brand identity</li>
-                  <li>Packaging</li>
+                  <li>Web design</li>
+                  <li>Branding &amp; identity</li>
                   <li>Posters &amp; editorial</li>
+                  <li>Packaging</li>
+                  <li>Digital &amp; print visuals</li>
                 </ul>
               </div>
               <div className="tm-about-approach">
                 <h4>How I work</h4>
-                <p>I begin with your story and audience, explore a visual direction, then refine the details into artwork for print and digital use.</p>
+                <p>I begin with your goals, audience and references. We explore a visual direction, then develop and refine the details through feedback so the finished design works across the formats you need.</p>
               </div>
             </div>
             <div className="tm-about-actions">
