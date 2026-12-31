@@ -59,6 +59,8 @@ async function checkInitialImageLoading() {
         images:[...document.querySelectorAll('img[data-artwork-source]')].map(image => ({
           artworkSource:image.dataset.artworkSource, source:image.currentSrc,
           srcSet:image.srcset, sizes:image.sizes, complete:image.complete && image.naturalWidth > 0,
+          brandingCover:image.matches('#project [data-gallery-kind="case"] .tm-box-cover'),
+          objectFit:getComputedStyle(image).objectFit,
           renderedWidth:image.getBoundingClientRect().width,
           renderedHeight:image.getBoundingClientRect().height,
         })),
@@ -72,7 +74,24 @@ async function checkInitialImageLoading() {
         'Artwork should declare responsive candidates and its displayed size');
       const selected = snapshot.images.filter(image => image.source).map(image => {
         const candidate = checkImageCandidate(image);
-        return {...image, srcSet:undefined, candidateWidth:candidate.width, candidateBytes:candidate.bytes};
+        let coverResolution;
+        if (image.brandingCover) {
+          const original = IMAGE_VARIANTS[image.artworkSource];
+          assert(image.objectFit === 'cover' && image.renderedWidth > 0 && image.renderedHeight > 0,
+            'Branding covers should expose a measurable filled image box');
+          // A tall crop needs enough pixels across the whole source, including the
+          // portion outside the visible box. Manifest widths avoid srcset density correction.
+          const requiredWidth = Math.min(original.width, Math.max(image.renderedWidth,
+            image.renderedHeight * original.width / original.height) * dpr);
+          const minimumCandidate = original.variants.find(variant => variant.width >= requiredWidth * .95);
+          coverResolution = {requiredWidth, minimumCandidateWidth:minimumCandidate?.width};
+          assert(candidate.width >= requiredWidth * .95,
+            'Branding cover resolution should fill its crop at the current DPR: ' + JSON.stringify({
+              artwork:image.artworkSource, renderedWidth:image.renderedWidth, renderedHeight:image.renderedHeight,
+              dpr, candidateWidth:candidate.width, nativeWidth:original.width, ...coverResolution,
+            }));
+        }
+        return {...image, srcSet:undefined, candidateWidth:candidate.width, candidateBytes:candidate.bytes, coverResolution};
       });
       const requestedPaths = new Set([...requests].map(imagePath));
       const originals = [...requestedPaths].filter(file => file.startsWith('behance-') && IMAGE_VARIANTS[file]);
