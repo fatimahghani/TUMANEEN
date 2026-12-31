@@ -183,7 +183,6 @@ export function ProjectInquiryDialog({
       }}
     >
       <div className="tm-inquiry-sheet">
-        <div className="tm-paper-grain" aria-hidden="true" />
         <header className="tm-inquiry-header">
           <h2 id="tm-contact-title">Start a project</h2>
           <button ref={closeRef} type="button" className="tm-inquiry-close"

@@ -22,7 +22,8 @@
 .tm-brand-showcase :is(button, a, summary, [tabindex]):focus-visible { outline: 2px solid #6b2834; outline-offset: 5px; }
 .tm-brand-showcase__page {
   height: 100%; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; scrollbar-gutter: stable;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.04' filter='url(%23g)'/%3E%3C/svg%3E");
+  background-image: var(--tm-grain);
+  background-size: var(--tm-grain-size);
 }
 .tm-brand-showcase__nav { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 64px; padding: 10px var(--showcase-gutter); background: var(--showcase-paper); border-bottom: 1px solid var(--showcase-rule); font-size: .875rem; }
 .tm-brand-showcase__nav button, .tm-brand-showcase__bottom button, .tm-brand-showcase__credits button { border: 0; padding: 10px 0; background: none; text-underline-offset: 5px; }
