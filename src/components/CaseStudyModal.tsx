@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PORTFOLIO_PROJECTS, type PortfolioProject } from '../data/portfolioData';
 import { BRAND_SHOWCASES } from '../data/brandShowcase';
+import { responsiveImageProps } from '../utils/responsiveImage';
 import './CaseStudyModal.css';
 
 interface CaseStudyModalProps {
@@ -18,8 +19,21 @@ type Artwork = {
   crop?: { x: number; y: number; width: number; height: number };
 };
 
-const assetUrl = (file: string) => `${import.meta.env.BASE_URL}${file}`;
 const focusableSelector = 'button:not(:disabled), a[href], summary, [tabindex]:not([tabindex="-1"])';
+const ARTICLE_WIDTH = 'min(1440px, calc(100vw - clamp(40px, 9.6vw, 168px)))';
+const NEXT_ARTWORK_SIZES = `(max-width: 760px) calc(${ARTICLE_WIDTH} * .72), calc((${ARTICLE_WIDTH} - 40px) / 2.3)`;
+const VIEWER_SIZES = '(max-width: 760px) min(calc(100vw - 24px), calc((100dvh - 160px) * 16 / 9)), ' +
+  'min(calc(100vw - 48px), calc((100dvh - 145px) * 16 / 9))';
+
+function artworkSizes(artwork: Artwork, layout: 'wide' | 'left' | 'right', compact: boolean) {
+  const desktopWidth = compact ? `calc((${ARTICLE_WIDTH} - 36px) / 2)`
+    : layout === 'left' ? `calc((${ARTICLE_WIDTH} - 220px) * 7 / 12 + 120px)`
+    : layout === 'right' ? `calc((${ARTICLE_WIDTH} - 220px) / 3 + 60px)`
+    : ARTICLE_WIDTH;
+  // A cropped source is enlarged behind its frame; request enough source pixels.
+  const scale = 100 / (artwork.crop?.width ?? 100);
+  return `(max-width: 760px) calc(${ARTICLE_WIDTH} * ${scale}), calc(${desktopWidth} * ${scale})`;
+}
 
 function ArtworkFigure({ artwork, layout = 'wide', priority = false, compact = false, onExpand }: {
   artwork: Artwork;
@@ -41,7 +55,7 @@ function ArtworkFigure({ artwork, layout = 'wide', priority = false, compact = f
       <button type="button" className={`tm-brand-artwork__media${crop ? ' tm-brand-artwork__media--crop' : ''}`}
         style={frameStyle} aria-label={`View full artwork: ${artwork.title}`}
         onClick={event => onExpand(artwork, event.currentTarget)}>
-        <img src={assetUrl(artwork.file)} alt={artwork.title} width={2880} height={1620}
+        <img {...responsiveImageProps(artwork.file, artworkSizes(artwork, layout, compact))} alt={artwork.title}
           loading={priority ? 'eager' : 'lazy'} decoding="async" fetchPriority={priority ? 'high' : 'auto'} style={imageStyle} />
         <span className="tm-brand-artwork__expand" aria-hidden="true">View artwork <span>+</span></span>
       </button>
@@ -194,7 +208,7 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({ project, onClose
             </div>
             <button className="tm-brand-showcase__next" type="button" onClick={onNextProject}>
               <span><span className="tm-brand-showcase__eyebrow">Next project</span><span className="tm-brand-showcase__next-title">{nextShowcase.displayName}</span></span>
-              <img src={assetUrl(nextShowcase.hero.file)} alt="" width={2880} height={1620} loading="lazy" decoding="async" />
+              <img {...responsiveImageProps(nextShowcase.hero.file, NEXT_ARTWORK_SIZES)} alt="" loading="lazy" decoding="async" />
             </button>
             <div className="tm-brand-showcase__bottom"><button type="button" onClick={onPrevProject}>Previous project</button><button type="button" onClick={onClose}>Back to all projects</button></div>
           </footer>
@@ -210,7 +224,8 @@ export const CaseStudyModal: React.FC<CaseStudyModalProps> = ({ project, onClose
             </div>
           </header>
           <div ref={artworkStageRef} className={`tm-brand-artwork-viewer__stage${zoomed ? ' is-zoomed' : ''}`} tabIndex={0} aria-label="Artwork view">
-            <img src={assetUrl(expandedArtwork.file)} alt={expandedArtwork.caption || expandedArtwork.title} width={2880} height={1620} />
+            <img {...responsiveImageProps(expandedArtwork.file, VIEWER_SIZES, zoomed)}
+              alt={expandedArtwork.caption || expandedArtwork.title} decoding="async" fetchPriority="high" />
           </div>
         </div>
       )}

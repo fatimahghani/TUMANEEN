@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { responsiveImageProps } from '../utils/responsiveImage';
 import './ProcessSection.css';
 
 const STEPS = [
@@ -122,8 +123,8 @@ export function ProcessSection() {
                 </div>
               </div>
               <picture className="tm-process-picture">
-                <img src={`${IMAGE_ROOT}archive-${step.key}.webp`} alt={step.alt}
-                  width={1536} height={1024} loading={loadArtwork ? 'eager' : 'lazy'} decoding="async" />
+                <img {...responsiveImageProps(`${IMAGE_ROOT}archive-${step.key}.webp`, '(max-width: 480px) calc(100vw - 80px), 352px')} alt={step.alt}
+                  loading={loadArtwork ? 'eager' : 'lazy'} decoding="async" />
               </picture>
             </article>
           ))}
