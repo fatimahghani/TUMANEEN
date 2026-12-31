@@ -1553,7 +1553,7 @@ async function checkEnding(page, width) {
   const aboutBounds = await about.boundingBox();
   const height = page.viewportSize().height;
   assert(Math.abs(aboutBounds.y)<2 && Math.abs(aboutBounds.x)<2 && Math.abs(aboutBounds.width-width)<2 &&
-    Math.abs(aboutBounds.height-height)<2, 'About should fill the viewport on entry: '+JSON.stringify(aboutBounds));
+    aboutBounds.height>=height-2, 'About should fill at least one viewport and grow with its content: '+JSON.stringify(aboutBounds));
   const print = await about.locator('.tm-about-print').boundingBox();
   const bio = await about.locator('.tm-about-bio').boundingBox();
   if (width <= 700) {
@@ -1562,11 +1562,13 @@ async function checkEnding(page, width) {
     assert(print.x + print.width <= bio.x + 1, 'The framed print should sit to the left of the desktop bio');
   }
   const start = await about.getByRole('button', {name:'Start a project', exact:true}).boundingBox();
-  assert(start.y>=0 && start.y+start.height<=height+1, 'About should show its inquiry button in the full-screen composition');
+  assert([print,bio,start].every(box => box.x>=aboutBounds.x-1 && box.x+box.width<=aboutBounds.x+aboutBounds.width+1 &&
+    box.y>=aboutBounds.y-1 && box.y+box.height<=aboutBounds.y+aboutBounds.height+1),
+    'The complete profile, artwork and inquiry action should fit inside the About section without clipping');
   assert(await about.evaluate(el => !document.elementFromPoint(innerWidth/2, innerHeight-2)?.closest('footer.tm-site-footer') &&
     !!(el.compareDocumentPosition(document.querySelector('footer.tm-site-footer')) & Node.DOCUMENT_POSITION_FOLLOWING)),
     'The footer should follow the full About screen');
-  await page.screenshot({path:`editorial-snapshots/ending-${width}-about.png`});
+  await about.screenshot({path:`editorial-snapshots/ending-${width}-about.png`});
 
   await page.evaluate(() => window.scrollTo({top:document.scrollingElement.scrollHeight, behavior:'instant'}));
   const footerBounds = await footer.boundingBox();
@@ -1603,6 +1605,11 @@ async function checkEnding(page, width) {
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.waitForFunction(() => document.querySelector('.tm-camera-sequence').dataset.cameraMode === 'native');
   }
+  await footer.getByRole('link', {name:'About me', exact:true}).click();
+  await page.waitForURL('**/#about');
+  await page.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 2);
+  assert(await about.evaluate(el => el === document.activeElement),
+    'The footer About link should place keyboard focus at the complete profile');
   await footer.locator('a[href="#project"]').first().click();
   await page.waitForFunction(() => Math.abs(document.getElementById('project').getBoundingClientRect().top) < 2);
   const up = footer.getByRole('link', {name:/back to top/i});
@@ -1727,7 +1734,7 @@ async function checkChapters(page, width) {
     });
     assert.deepEqual(presentation.surface, surface, id + ' must use the same paper color and grain as the cover');
     assert.equal(presentation.h2Count, id === 'process' ? 0 : 1, id + ' visible chapter headings');
-    assert(presentation.titleSize >= (id === 'process' ? 32 : 24) && presentation.largestHeading <= (id === 'process' ? 64.1 : 32.1),
+    assert(presentation.titleSize >= (id === 'process' ? 32 : 24) && presentation.largestHeading <= (id === 'process' ? 64.1 : id === 'about' ? 44.1 : 32.1),
       id + ' heading sizes should be readable and restrained: ' + JSON.stringify(presentation));
     assert(presentation.font.includes('Lora'), id + ' chapter typography');
     assert(presentation.contrast >= 4.5, id + ' chapter heading should be readable against the paper');
@@ -1781,7 +1788,13 @@ async function checkChapters(page, width) {
     'Reduced motion should show the chosen panel without an animated transition');
   await process.getByRole('tab').first().click();
   await page.waitForFunction(() => document.querySelector('#process').dataset.activeStep === '1');
-  assert.equal(await page.locator('#about p').count(), 1, 'The designer bio should be one paragraph');
+  const profile = page.locator('#about .tm-about-bio');
+  assert(await profile.getByRole('heading', {name:'What I design',exact:true}).isVisible() &&
+    await profile.getByRole('heading', {name:'How I work',exact:true}).isVisible(),
+    'The About profile should explain the designer’s focus and approach');
+  assert(await profile.locator('p, li').evaluateAll(nodes => nodes.length>0 && nodes.every(node =>
+    node.textContent.trim() && parseFloat(getComputedStyle(node).fontSize)>=16)),
+    'The complete About profile should keep body copy readable on desktop and mobile');
   assert.equal(await page.locator('#services, [data-editorial-services], .tm-service-card').count(), 0,
     'Remove the separate Services chapter and its cards');
 
@@ -1824,9 +1837,16 @@ async function checkChapters(page, width) {
   }
   await menu.click();
   const navigation = page.getByRole('navigation', {name:'Portfolio navigation'});
-  await navigation.getByRole('link', {name:'About', exact:true}).click();
+  await navigation.getByRole('link', {name:'About me', exact:true}).click();
   await navigation.waitFor({state:'hidden'});
-  await page.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 180);
+  await page.waitForURL('**/#about');
+  await page.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 2);
+  assert(await page.locator('#about').evaluate(el => el === document.activeElement),
+    'The header About link should close its menu and focus the complete profile');
+  await page.reload({waitUntil:'networkidle'});
+  await page.waitForFunction(() => Math.abs(document.getElementById('about').getBoundingClientRect().top) < 2);
+  assert(await page.locator('#about').evaluate(el => el === document.activeElement),
+    'A direct About link should survive reload and focus its profile after layout settles');
 }
 
 try {

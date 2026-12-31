@@ -7,7 +7,7 @@ export const chapters = [
   { id: 'project', label: 'Work' },
   { id: 'posters', label: 'Posters' },
   { id: 'process', label: 'Process' },
-  { id: 'about', label: 'About' },
+  { id: 'about', label: 'About me' },
 ] as const;
 
 export type ChapterId = (typeof chapters)[number]['id'];
