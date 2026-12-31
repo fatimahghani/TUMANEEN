@@ -983,7 +983,11 @@ async function checkProcessArchive(page, width) {
   assert.equal(await section.getByRole('button', {name:/^(Previous|Next) process step$/}).count(), 0,
     'The archive should use its five tabs instead of slideshow controls');
   const {height} = page.viewportSize();
-  const showArchive = () => section.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  const showArchive = async () => {
+    // Keep scrolling and screenshot positioning separate from hover activation.
+    await page.mouse.move(0, 0);
+    await section.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+  };
   await showArchive();
   const within = (inner, outer) => inner.width>0 && inner.height>0 &&
     inner.left>=outer.left-2 && inner.top>=outer.top-2 && inner.right<=outer.right+2 && inner.bottom<=outer.bottom+2;
