@@ -81,14 +81,14 @@
   background: currentColor;
 }
 .tm-site .tm-process-caption h3 {
-  max-width: 14ch;
+  max-width: 16ch;
   margin: 0 0 1.15rem;
   color: var(--tm-burgundy);
   font-family: var(--tm-headline) !important;
   font-size: clamp(2.25rem, 3.8vw, 3.375rem);
-  font-weight: 500 !important;
-  line-height: 1.08;
-  letter-spacing: -.035em !important;
+  font-weight: 600 !important;
+  line-height: 1.18;
+  letter-spacing: -.015em !important;
   text-wrap: balance;
 }
 .tm-site .tm-process-description {
@@ -167,10 +167,11 @@
   color: var(--tm-burgundy);
   background: var(--process-paper) var(--tm-grain) repeat;
   background-size: var(--tm-grain-size);
-  font-family: var(--tm-headline);
-  font-size: clamp(1.2rem, 1.65vw, 1.5rem);
-  font-weight: 500;
-  line-height: 1.25;
+  font-family: var(--tm-font-text, 'Inter', system-ui, sans-serif);
+  font-size: clamp(1rem, 1.3vw, 1.125rem);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -202,7 +203,7 @@
   .tm-process-stage { grid-template-columns: minmax(0, 1fr) 9.5rem; }
   .tm-process-frame { gap: 1.25rem; padding: 1.75rem; }
   .tm-site .tm-process-caption h3 { font-size: 2.25rem; }
-  .tm-site .tm-process-tab { gap: .45rem; padding-inline: .8rem; font-size: 1.15rem; }
+  .tm-site .tm-process-tab { gap: .45rem; padding-inline: .8rem; font-size: 1rem; }
   .tm-process-outcome { margin-top: 1.25rem; padding-top: 1rem; }
 }
 @media (max-width: 767px) {
@@ -232,7 +233,7 @@
     padding: .55rem .25rem;
     border: 1px solid var(--process-border);
     border-radius: .75rem .75rem .2rem .2rem;
-    font-size: 1.0625rem;
+    font-size: 1rem;
     text-align: center;
   }
   .tm-site .tm-process-tab:nth-last-child(-n + 2) { grid-column: span 3; }

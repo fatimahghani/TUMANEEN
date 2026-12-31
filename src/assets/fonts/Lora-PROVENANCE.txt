@@ -1,0 +1,43 @@
+Lora Latin variable webfont
+
+Local asset: Lora-latin.woff2
+Family: Lora
+Style: normal / upright
+Weight axis: 400-700 (default 400; includes semibold 600)
+Font version: 3.008
+Format: WOFF2
+File size: 37,788 bytes
+SHA-256: ddb8c66035104e233fc024669183aad3738b6daa16deee2ebb1241bd0f98ace1
+
+Official Google Fonts CSS request used to discover this asset:
+https://fonts.googleapis.com/css2?family=Lora:wght@400..700&display=swap
+
+Exact unmodified Latin font file supplied by that response:
+https://fonts.gstatic.com/s/lora/v37/0QIvMX1D_JOuMwr7Iw.woff2
+
+The font was copied byte-for-byte from Google's font service. It was not
+locally subset, converted, renamed internally, or otherwise modified.
+Only its local filename differs from the service filename.
+
+License: SIL Open Font License 1.1 (OFL-1.1).
+Full license and copyright notice are retained in Lora-OFL.txt.
+Official license source:
+https://github.com/google/fonts/blob/main/ofl/lora/OFL.txt
+Downloaded license URL:
+https://raw.githubusercontent.com/google/fonts/refs/heads/main/ofl/lora/OFL.txt
+License SHA-256: 1d9a970809ac804b582a6ce7f0ebc4e7fefcbfd7ff6299cad35ee656a21be716
+
+Copyright 2011 The Lora Project Authors
+(https://github.com/cyrealtype/Lora-Cyrillic),
+with Reserved Font Name "Lora".
+
+The downloaded file contains 282 glyphs and 226 mapped Unicode codepoints.
+Its cmap was checked with fontTools against printable ASCII, common English
+typographic punctuation, accented e, and the current English heading/title
+strings in this portfolio; all checked characters are present. This is the
+Google Fonts Latin subset, not an Arabic/Urdu font.
+
+Google's CSS declares the following Latin Unicode range:
+U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+U+2212, U+2215, U+FEFF, U+FFFD.
